@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowRight, Award, BookOpenCheck, CalendarDays, Check, Clock3, Flame, Target, TriangleAlert } from "lucide-react";
-import { SpotlightCard } from "@/components/reactbits/spotlight-card";
+import SpotlightCard from "@/components/reactbits/spotlight-card";
 import { Button, buttonClassName } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { UserProgressView } from "@/lib/progress/service";

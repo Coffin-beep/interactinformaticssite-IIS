@@ -37,6 +37,10 @@ npm run build
 - `POST /api/tasks/[id]/check` — проверка `{ "answer": "..." }`, запись попытки и прогресса.
 - `GET /api/user/progress` — статистика и история анонимной cookie-сессии.
 
+## Визуальные компоненты
+
+В интерфейсе используются оригинальные React Bits registry-компоненты в варианте TypeScript + Tailwind: `SoftAurora`, `BlurText`, `SpotlightCard` и `BorderGlow`, согласно [официальной инструкции по установке](https://reactbits.dev/get-started/installation). Источники указаны в файлах компонентов; `SoftAurora` дополнен CSS-фоном на случай отсутствия WebGL, а анимации учитывают настройку reduced motion. Для `BlurText` добавлена официальная runtime-зависимость `motion`. Лицензионное уведомление React Bits сохранено в [`licenses/React-Bits-LICENSE.md`](licenses/React-Bits-LICENSE.md).
+
 ## Данные и seed
 
 Seed читает `scripts/scraper/data/tasks.json` и идемпотентно обновляет `Task`, `TaskType`, `Topic`, `TaskSource`, `Source` и безопасные черновики/публикации `Solution`. Набор с `source: "mock"` публикуется как синтетический учебный материал; записи остальных источников остаются черновиками, пока права и решение не проверены. Seed **не запускает сетевой scraping**.

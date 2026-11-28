@@ -2,8 +2,9 @@
 
 import { FormEvent, useState } from "react";
 import { useRouter } from "next/navigation";
+import { useReducedMotion } from "motion/react";
 import { ArrowLeft, ArrowRight, Check, CircleHelp, LoaderCircle, RotateCw, TriangleAlert } from "lucide-react";
-import { BorderGlow, type BorderGlowVariant } from "@/components/reactbits/border-glow";
+import BorderGlow from "@/components/reactbits/border-glow";
 import { Button, buttonClassName } from "@/components/ui/button";
 import type { TaskDetail } from "@/lib/tasks/service";
 
@@ -25,6 +26,7 @@ function answerHint(format: TaskDetail["answerFormat"]): string {
 
 export function TaskPracticePanel({ task, sameTopicIds }: TaskPracticePanelProps) {
   const router = useRouter();
+  const prefersReducedMotion = useReducedMotion() ?? false;
   const [answer, setAnswer] = useState("");
   const [checking, setChecking] = useState(false);
   const [result, setResult] = useState<CheckResult | null>(null);
@@ -91,10 +93,6 @@ export function TaskPracticePanel({ task, sameTopicIds }: TaskPracticePanelProps
       .finally(() => setRandomLoading(false));
   }
 
-  const statusVariant: BorderGlowVariant = result && "correct" in result
-    ? (result.correct ? "success" : "error")
-    : "neutral";
-
   return (
     <section aria-label="Проверка ответа" className="space-y-5">
       <form onSubmit={checkAnswer} className="rounded-3xl border border-white/[.09] bg-panel/80 p-5 shadow-soft sm:p-7">
@@ -122,11 +120,23 @@ export function TaskPracticePanel({ task, sameTopicIds }: TaskPracticePanelProps
         <p id="answer-format-hint" className="mt-2 text-xs text-slate-400">{answerHint(task.answerFormat)}. Пробелы по краям не учитываются.</p>
         <div aria-live="polite" aria-atomic="true" className="mt-4">
           {result && "correct" in result && (
-            <BorderGlow variant={statusVariant} className="flex items-start gap-3 p-4">
-              {result.correct ? <Check aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-emerald-200" /> : <TriangleAlert aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-rose-200" />}
-              <div>
-                <p className={`font-semibold ${result.correct ? "text-emerald-100" : "text-rose-100"}`}>{result.correct ? "Верно!" : "Пока не совпало"}</p>
-                <p className="mt-1 text-sm text-slate-300">{result.message}</p>
+            <BorderGlow
+              className={prefersReducedMotion ? "pointer-events-none" : ""}
+              backgroundColor={result.correct ? "#071a14" : "#1b0b12"}
+              glowColor={result.correct ? "153 68 62" : "350 78 66"}
+              colors={result.correct ? ["#34d399", "#10b981", "#a7f3d0"] : ["#fb7185", "#f43f5e", "#fecdd3"]}
+              borderRadius={18}
+              glowRadius={12}
+              glowIntensity={0.58}
+              coneSpread={30}
+              fillOpacity={0.2}
+            >
+              <div className="flex items-start gap-3 p-4">
+                {result.correct ? <Check aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-emerald-200" /> : <TriangleAlert aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-rose-200" />}
+                <div>
+                  <p className={`font-semibold ${result.correct ? "text-emerald-100" : "text-rose-100"}`}>{result.correct ? "Верно!" : "Пока не совпало"}</p>
+                  <p className="mt-1 text-sm text-slate-300">{result.message}</p>
+                </div>
               </div>
             </BorderGlow>
           )}

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { BookOpenCheck, ChevronLeft, ChevronRight, RotateCcw, Search, TriangleAlert } from "lucide-react";
+import { BookOpenCheck, ChevronLeft, ChevronRight, RotateCcw, Search, SlidersHorizontal, TriangleAlert } from "lucide-react";
 import { TaskCard } from "@/components/tasks/task-card";
 import { TaskCardSkeleton } from "@/components/tasks/task-card-skeleton";
 import { Button, buttonClassName } from "@/components/ui/button";
@@ -79,17 +79,22 @@ export function TaskCatalog({ initialData }: TaskCatalogProps) {
 
   return (
     <section aria-labelledby="catalog-heading" className="page-shell pb-16 pt-10 sm:pb-24 sm:pt-14">
-      <div className="mb-8 flex flex-col gap-5 md:flex-row md:items-end md:justify-between">
+      <div className="mb-8 flex flex-col gap-5 border-b border-white/[.08] pb-6 md:flex-row md:items-end md:justify-between">
         <div>
           <p className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-[.18em] text-cyan-200">
             <BookOpenCheck aria-hidden="true" className="size-4" /> Библиотека практики
           </p>
-          <h1 id="catalog-heading" className="mt-3 text-3xl font-bold tracking-tight text-white sm:text-4xl">Каталог заданий</h1>
+          <h1 id="catalog-heading" className="mt-3 text-3xl font-bold tracking-[-.035em] text-white sm:text-4xl">Каталог заданий</h1>
           <p className="mt-2 max-w-xl text-sm leading-6 text-slate-400">Выберите номер, тему и уровень сложности — каталог подстроится под ваш план подготовки.</p>
         </div>
-        <p className="text-sm text-slate-400" aria-live="polite">
-          {loading ? "Обновляем каталог…" : data.total === 0 ? "Ничего не найдено" : <><span className="font-semibold text-white">{firstNumber}–{lastNumber}</span> из {data.total} заданий</>}
-        </p>
+        <div className="flex items-center gap-4 rounded-2xl border border-white/[.08] bg-gradient-to-br from-white/[.055] to-white/[.02] px-4 py-3 shadow-soft">
+          <span aria-hidden="true" className="grid size-10 place-items-center rounded-xl border border-cyan-200/10 bg-cyan-200/[.07] text-cyan-100">
+            <BookOpenCheck className="size-4" />
+          </span>
+          <p className="text-sm text-slate-400" aria-live="polite">
+            {loading ? "Обновляем каталог…" : data.total === 0 ? "Ничего не найдено" : <><span className="font-bold text-white">{firstNumber}–{lastNumber}</span> из <span className="font-semibold text-white">{data.total}</span> заданий</>}
+          </p>
+        </div>
       </div>
 
       {(data.source === "fixture" || data.tasks.some((task) => task.isDemo)) && (
@@ -99,7 +104,19 @@ export function TaskCatalog({ initialData }: TaskCatalogProps) {
         </div>
       )}
 
-      <div className="mb-7 rounded-3xl border border-white/[.08] bg-panel/80 p-4 shadow-soft sm:p-5">
+      <div className="mb-7 rounded-[1.7rem] border border-white/[.08] bg-gradient-to-br from-panel/95 via-panel/85 to-panel/65 p-4 shadow-soft backdrop-blur-xl sm:p-5">
+        <div className="mb-4 flex items-center justify-between gap-4 border-b border-white/[.07] pb-4">
+          <div className="flex items-center gap-3">
+            <span className="grid size-9 place-items-center rounded-xl border border-violet-200/10 bg-violet-300/[.07] text-violet-100">
+              <SlidersHorizontal aria-hidden="true" className="size-4" />
+            </span>
+            <div>
+              <h2 className="text-sm font-semibold text-white">Настройте подбор</h2>
+              <p className="mt-0.5 text-xs text-slate-400">Сузьте каталог по удобным параметрам</p>
+            </div>
+          </div>
+          <span aria-hidden="true" className="hidden rounded-full border border-white/[.08] bg-white/[.03] px-3 py-1.5 text-[10px] font-semibold uppercase tracking-[.13em] text-slate-400 sm:inline-flex">3 фильтра</span>
+        </div>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[1fr_1.3fr_1fr_auto]">
           <label className="block">
             <span className="mb-2 block text-xs font-semibold text-slate-400">Номер задания</span>

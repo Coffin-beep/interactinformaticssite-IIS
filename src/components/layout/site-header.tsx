@@ -9,11 +9,12 @@ const links = [
 
 export function SiteHeader() {
   return (
-    <header className="relative z-20 border-b border-white/[.08] bg-ink/70 backdrop-blur-xl">
+    <header className="sticky top-0 z-40 border-b border-white/[.07] bg-ink/75 shadow-[0_10px_35px_rgba(2,6,23,.12)] backdrop-blur-2xl">
       <div className="page-shell flex min-h-[4.5rem] items-center justify-between gap-3">
         <Link href="/" className="group flex min-w-0 items-center gap-3 rounded-xl" aria-label="ЕГЭ инфо — главная">
-          <span className="grid size-10 shrink-0 place-items-center rounded-2xl border border-violet-200/20 bg-violet-300/10 text-sm font-black text-violet-100 shadow-glow">
-            ЕГЭ
+          <span className="relative grid size-10 shrink-0 place-items-center overflow-hidden rounded-2xl border border-cyan-100/15 bg-gradient-to-br from-violet-300/20 via-violet-300/10 to-cyan-300/[.08] text-sm font-black text-cyan-50 shadow-glow transition group-hover:border-cyan-100/30">
+            <span aria-hidden="true" className="absolute -right-1 -top-1 size-5 rounded-full bg-cyan-200/20 blur-md" />
+            <span className="relative">ЕГЭ</span>
           </span>
           <span className="hidden min-w-0 sm:block">
             <span className="block text-sm font-bold tracking-wide text-white">ИНФО / 27</span>
