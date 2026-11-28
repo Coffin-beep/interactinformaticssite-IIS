@@ -1,6 +1,6 @@
 "use client";
 
-import { useReducedMotion } from "motion/react";
+import { useReducedMotion } from "framer-motion";
 import ReactBitsSoftAurora from "@/components/reactbits/soft-aurora-effect";
 
 /**

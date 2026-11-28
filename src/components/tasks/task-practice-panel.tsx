@@ -2,7 +2,7 @@
 
 import { FormEvent, useState } from "react";
 import { useRouter } from "next/navigation";
-import { useReducedMotion } from "motion/react";
+import { useReducedMotion } from "framer-motion";
 import { ArrowLeft, ArrowRight, Check, CircleHelp, LoaderCircle, RotateCw, TriangleAlert } from "lucide-react";
 import BorderGlow from "@/components/reactbits/border-glow";
 import { Button, buttonClassName } from "@/components/ui/button";

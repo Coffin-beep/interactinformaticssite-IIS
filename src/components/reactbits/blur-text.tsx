@@ -7,7 +7,7 @@
  * Adapted for the EGE Informatics Prep visual system and accessibility needs.
  */
 
-import { motion, MotionConfig, type Easing, type MotionStyle, type Transition } from 'motion/react';
+import { motion, MotionConfig, type Easing, type MotionStyle, type Transition } from 'framer-motion';
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 
 type Snapshot = Record<string, string | number>;
