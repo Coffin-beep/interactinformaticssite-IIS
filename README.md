@@ -39,7 +39,7 @@ npm run build
 
 ## Визуальные компоненты
 
-В интерфейсе используются оригинальные React Bits registry-компоненты в варианте TypeScript + Tailwind: `SoftAurora`, `BlurText`, `SpotlightCard` и `BorderGlow`, согласно [официальной инструкции по установке](https://reactbits.dev/get-started/installation). Источники указаны в файлах компонентов; `SoftAurora` дополнен CSS-фоном на случай отсутствия WebGL, а анимации учитывают настройку reduced motion. Для `BlurText` используется официальный Motion API; проект подключает его через единую прямую зависимость `framer-motion`. Лицензионное уведомление React Bits сохранено в [`licenses/React-Bits-LICENSE.md`](licenses/React-Bits-LICENSE.md).
+В интерфейсе используются оригинальные React Bits registry-компоненты в варианте TypeScript + Tailwind: `SoftAurora`, `BlurText`, `SpotlightCard` и `BorderGlow`, согласно [официальной инструкции по установке](https://reactbits.dev/get-started/installation). Источники указаны в файлах компонентов; `SoftAurora` дополнен CSS-фоном на случай отсутствия WebGL, а анимации учитывают настройку reduced motion. Для `BlurText` используется официальный Motion API; проект подключает его через единую прямую зависимость `framer-motion`. Dev-сервер запускается на Webpack, чтобы избежать устаревших клиентских модулей в preview при HMR. Лицензионное уведомление React Bits сохранено в [`licenses/React-Bits-LICENSE.md`](licenses/React-Bits-LICENSE.md).
 
 ## Данные и seed
 
