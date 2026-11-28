@@ -113,7 +113,7 @@ class CheckpointTests(unittest.TestCase):
 
 
 class MainRunnerTests(unittest.TestCase):
-    def test_no_source_data_writes_eight_mock_records_and_returns_success(self) -> None:
+    def test_no_source_data_writes_27_mock_records_and_returns_success(self) -> None:
         class EmptyParser:
             def fetch_tasks(self) -> list[dict[str, object]]:
                 return []
@@ -126,7 +126,7 @@ class MainRunnerTests(unittest.TestCase):
 
             data = json.loads(output.read_text(encoding="utf-8"))
             self.assertEqual(result, 0)
-            self.assertEqual(len(data), 8)
+            self.assertEqual(len(data), 27)
             self.assertEqual({record["source"] for record in data}, {"mock"})
 
 

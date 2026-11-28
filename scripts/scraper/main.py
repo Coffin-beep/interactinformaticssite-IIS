@@ -46,7 +46,7 @@ def _build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--offline-mock",
         action="store_true",
-        help="Skip network access and write the eight synthetic development records.",
+        help="Skip network access and write the 27 synthetic development records.",
     )
     parser.add_argument(
         "--fresh",

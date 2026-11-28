@@ -1,6 +1,6 @@
 # Этап 1 — архитектура платформы подготовки к ЕГЭ по информатике
 
-**Статус на 28.11.2026:** этапы 1–2 завершены, UI/API-прототип этапа 3 добавлен в `src/`; модуль импорта остаётся отдельным в `scripts/scraper/`. Это всё ещё прототип, а не production-система: авторизация не подключена, PostgreSQL в среде разработки недоступен, поэтому seed и применение миграций здесь не подтверждены. Архитектурные решения ниже остаются ориентиром для дальнейшей работы.
+**Статус на 28.11.2026:** этапы 1–4 реализованы как прототип. Каталог и структурированные разборы покрывают 27 синтетических задач; схема Prisma прошла `prisma validate`. Добавлены Credentials Auth.js, bcrypt-хеширование, личный кабинет, защищённый прогресс, ролевой доступ к `/admin/*`, модели/маршруты домашних заданий и UI учителя/ученика. Полный seed и поведение с реальной PostgreSQL требуют отдельной интеграционной проверки; текущий checkout не содержит миграций. Перед production нужны проверенный деплой БД, настройка секретов, тесты, мониторинг и процесс безопасного повышения ролей.
 
 ## 1. Применённые Skills и рабочие допущения
 
@@ -132,16 +132,18 @@ Task ──< TaskSource >── Source ──< ImportRun
 Task ──< Solution
 Task ──< Attempt >── User
 User ──< Progress >── Task
-HomeworkAssignment ──< HomeworkTask >── Task
-HomeworkTask ──0..1 HomeworkTaskProgress
+User ──< HomeworkAssignment >── Homework
+Homework ──< HomeworkTask >── Task
+HomeworkAssignment ──< HomeworkTaskProgress >── Task
 Task ──< CodeTestCase
 ```
 
-Ниже — схема-основа для обсуждения. `Task.expectedAnswer` и скрытые тесты являются серверными данными и никогда не должны попадать в публичный DTO каталога.
+Ниже приведена актуальная Prisma-схема из `prisma/schema.prisma`. `Task.expectedAnswer` и скрытые тесты являются серверными данными и не попадают в публичный DTO каталога; ответы учеников проверяются сервером.
 
 ```prisma
 generator client {
-  provider = "prisma-client-js"
+  provider   = "prisma-client-js"
+  engineType = "client"
 }
 
 datasource db {
@@ -223,6 +225,12 @@ enum HomeworkStatus {
   ARCHIVED
 }
 
+enum HomeworkAssignmentStatus {
+  ASSIGNED
+  IN_PROGRESS
+  COMPLETED
+}
+
 enum TestVisibility {
   PUBLIC
   HIDDEN
@@ -234,20 +242,21 @@ model User {
   email         String?   @unique
   emailVerified DateTime?
   image         String?
+  passwordHash  String?   @db.VarChar(255)
   role          UserRole  @default(STUDENT)
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
 
-  accounts          Account[]
-  sessions          Session[]
-  authoredHomework  HomeworkAssignment[] @relation("HomeworkAuthor")
-  assignedHomework HomeworkAssignment[] @relation("HomeworkStudent")
-  attempts          Attempt[]
-  progress          Progress[]
-  reviewedSolutions Solution[]           @relation("SolutionReviewer")
+  accounts            Account[]
+  sessions            Session[]
+  createdHomeworks    Homework[]           @relation("HomeworkCreator")
+  homeworkAssignments HomeworkAssignment[] @relation("HomeworkStudent")
+  attempts            Attempt[]
+  progress            Progress[]
+  reviewedSolutions   Solution[]           @relation("SolutionReviewer")
 }
 
-// Стандартные таблицы Auth.js Prisma Adapter.
+// Auth.js Prisma Adapter tables; Credentials sign-in uses JWT sessions and local password hashes.
 model Account {
   userId            String
   type              String
@@ -285,7 +294,7 @@ model VerificationToken {
 
 model TaskType {
   id          String   @id @default(cuid())
-  number      Int      @unique // тип задания ЕГЭ: 1–27
+  number      Int      @unique
   slug        String   @unique
   title       String
   description String?  @db.Text
@@ -298,27 +307,29 @@ model Topic {
   slug      String      @unique
   name      String      @unique
   taskLinks TaskTopic[]
+  createdAt DateTime    @default(now())
 }
 
 model Task {
   id             String                @id @default(cuid())
   taskTypeId     String
   statement      String                @db.Text
-  answerFormat   AnswerFormat           @default(TEXT)
+  answerFormat   AnswerFormat          @default(TEXT)
   expectedAnswer String?               @db.Text
-  difficulty     Difficulty             @default(STANDARD)
-  status         TaskPublicationStatus  @default(DRAFT)
-  createdAt      DateTime               @default(now())
-  updatedAt      DateTime               @updatedAt
+  difficulty     Difficulty            @default(STANDARD)
+  status         TaskPublicationStatus @default(DRAFT)
+  createdAt      DateTime              @default(now())
+  updatedAt      DateTime              @updatedAt
 
-  taskType      TaskType       @relation(fields: [taskTypeId], references: [id], onDelete: Restrict)
-  topicLinks    TaskTopic[]
-  sourceRecords TaskSource[]
-  solutions     Solution[]
-  homeworkLinks HomeworkTask[]
-  codeTests     CodeTestCase[]
-  attempts      Attempt[]
-  progress      Progress[]
+  taskType         TaskType               @relation(fields: [taskTypeId], references: [id], onDelete: Restrict)
+  topicLinks       TaskTopic[]
+  sourceRecords    TaskSource[]
+  solutions        Solution[]
+  homeworkLinks    HomeworkTask[]
+  homeworkProgress HomeworkTaskProgress[]
+  codeTests        CodeTestCase[]
+  attempts         Attempt[]
+  progress         Progress[]
 
   @@index([taskTypeId, status, difficulty])
   @@index([status, createdAt])
@@ -327,37 +338,37 @@ model Task {
 model TaskTopic {
   taskId  String
   topicId String
-  task    Task  @relation(fields: [taskId], references: [id], onDelete: Cascade)
-  topic   Topic @relation(fields: [topicId], references: [id], onDelete: Cascade)
+  task    Task   @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  topic   Topic  @relation(fields: [topicId], references: [id], onDelete: Cascade)
 
   @@id([taskId, topicId])
   @@index([topicId])
 }
 
 model Source {
-  id                String   @id @default(cuid())
-  key               String   @unique // yandex_ege, kpolyakov, etc.
-  displayName       String
-  baseUrl           String
-  termsUrl          String?
-  crawlApproved     Boolean  @default(false)
-  policyReviewedAt  DateTime?
-  taskRecords       TaskSource[]
-  importRuns        ImportRun[]
-  createdAt         DateTime @default(now())
+  id               String       @id @default(cuid())
+  key              String       @unique
+  displayName      String
+  baseUrl          String
+  termsUrl         String?
+  crawlApproved    Boolean      @default(false)
+  policyReviewedAt DateTime?
+  taskRecords      TaskSource[]
+  importRuns       ImportRun[]
+  createdAt        DateTime     @default(now())
 }
 
 model TaskSource {
-  id            String      @id @default(cuid())
-  taskId        String
-  sourceId      String
-  canonicalUrl  String
-  externalId    String?
-  officialAnswer String?    @db.Text
-  rightsStatus  RightsStatus @default(UNKNOWN)
-  contentHash   String
+  id              String       @id @default(cuid())
+  taskId          String
+  sourceId        String
+  canonicalUrl    String
+  externalId      String?
+  officialAnswer  String?      @db.Text
+  rightsStatus    RightsStatus @default(UNKNOWN)
+  contentHash     String
   adapterMetadata Json?
-  fetchedAt     DateTime    @default(now())
+  fetchedAt       DateTime     @default(now())
 
   task   Task   @relation(fields: [taskId], references: [id], onDelete: Restrict)
   source Source @relation(fields: [sourceId], references: [id], onDelete: Restrict)
@@ -368,15 +379,15 @@ model TaskSource {
 }
 
 model ImportRun {
-  id            String         @id @default(cuid())
-  sourceId      String
-  status        ImportRunStatus @default(RUNNING)
-  startedAt     DateTime       @default(now())
-  finishedAt    DateTime?
-  recordsRead   Int            @default(0)
-  createdCount  Int            @default(0)
-  updatedCount  Int            @default(0)
-  errorSummary  String?        @db.Text
+  id           String          @id @default(cuid())
+  sourceId     String
+  status       ImportRunStatus @default(RUNNING)
+  startedAt    DateTime        @default(now())
+  finishedAt   DateTime?
+  recordsRead  Int             @default(0)
+  createdCount Int             @default(0)
+  updatedCount Int             @default(0)
+  errorSummary String?         @db.Text
 
   source Source @relation(fields: [sourceId], references: [id], onDelete: Restrict)
 
@@ -384,18 +395,18 @@ model ImportRun {
 }
 
 model Solution {
-  id             String         @id @default(cuid())
-  taskId         String
-  version        Int
-  origin         SolutionOrigin
-  status         SolutionStatus @default(DRAFT)
-  steps          Json           // структурированные шаги: цель, объяснение, формула, пример, типичная ошибка
+  id              String         @id @default(cuid())
+  taskId          String
+  version         Int
+  origin          SolutionOrigin
+  status          SolutionStatus @default(DRAFT)
+  steps           Json
   generationModel String?
-  reviewerId     String?
-  reviewedAt     DateTime?
-  publishedAt    DateTime?
-  createdAt      DateTime       @default(now())
-  updatedAt      DateTime       @updatedAt
+  reviewerId      String?
+  reviewedAt      DateTime?
+  publishedAt     DateTime?
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
 
   task     Task  @relation(fields: [taskId], references: [id], onDelete: Restrict)
   reviewer User? @relation("SolutionReviewer", fields: [reviewerId], references: [id], onDelete: SetNull)
@@ -404,57 +415,72 @@ model Solution {
   @@index([taskId, status])
 }
 
-model HomeworkAssignment {
-  id          String        @id @default(cuid())
-  teacherId   String
-  studentId   String
+model Homework {
+  id          String         @id @default(cuid())
   title       String
-  instructions String?     @db.Text
+  description String?        @db.Text
+  deadline    DateTime
+  createdBy   String
   status      HomeworkStatus @default(DRAFT)
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+
+  creator     User                 @relation("HomeworkCreator", fields: [createdBy], references: [id], onDelete: Restrict)
+  assignments HomeworkAssignment[]
+  tasks       HomeworkTask[]
+
+  @@index([createdBy, createdAt])
+  @@index([status, deadline])
+}
+
+model HomeworkAssignment {
+  id          String                   @id @default(cuid())
+  homeworkId  String
+  userId      String
+  status      HomeworkAssignmentStatus @default(ASSIGNED)
   assignedAt  DateTime?
-  dueAt       DateTime?
-  createdAt   DateTime      @default(now())
-  updatedAt   DateTime      @updatedAt
+  completedAt DateTime?
 
-  teacher  User          @relation("HomeworkAuthor", fields: [teacherId], references: [id], onDelete: Restrict)
-  student  User          @relation("HomeworkStudent", fields: [studentId], references: [id], onDelete: Restrict)
-  tasks    HomeworkTask[]
-  attempts Attempt[]
+  homework     Homework               @relation(fields: [homeworkId], references: [id], onDelete: Cascade)
+  student      User                   @relation("HomeworkStudent", fields: [userId], references: [id], onDelete: Cascade)
+  taskProgress HomeworkTaskProgress[]
+  attempts     Attempt[]
 
-  @@index([studentId, dueAt])
-  @@index([teacherId, createdAt])
+  @@unique([homeworkId, userId])
+  @@index([userId, status])
+  @@index([homeworkId, assignedAt])
 }
 
 model HomeworkTask {
-  assignmentId String
-  taskId       String
-  position     Int
-  points       Int                   @default(1)
-  assignment   HomeworkAssignment    @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
-  task         Task                  @relation(fields: [taskId], references: [id], onDelete: Restrict)
-  progress     HomeworkTaskProgress?
+  homeworkId String
+  taskId     String
+  position   Int
+  points     Int    @default(1)
 
-  @@id([assignmentId, taskId])
-  @@unique([assignmentId, position])
+  homework Homework @relation(fields: [homeworkId], references: [id], onDelete: Cascade)
+  task     Task     @relation(fields: [taskId], references: [id], onDelete: Restrict)
+
+  @@id([homeworkId, taskId])
+  @@unique([homeworkId, position])
   @@index([taskId])
 }
 
-// Прогресс по задаче именно в контексте конкретного ДЗ.
 model HomeworkTaskProgress {
-  assignmentId String
-  taskId       String
-  status       ProgressStatus @default(NOT_STARTED)
-  attemptCount Int            @default(0)
+  assignmentId  String
+  taskId        String
+  status        ProgressStatus @default(NOT_STARTED)
+  attemptCount  Int            @default(0)
   lastAttemptAt DateTime?
-  completedAt  DateTime?
-  updatedAt    DateTime       @updatedAt
+  completedAt   DateTime?
+  updatedAt     DateTime       @updatedAt
 
-  homeworkTask HomeworkTask @relation(fields: [assignmentId, taskId], references: [assignmentId, taskId], onDelete: Cascade)
+  assignment HomeworkAssignment @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  task       Task               @relation(fields: [taskId], references: [id], onDelete: Restrict)
 
   @@id([assignmentId, taskId])
+  @@index([taskId, status])
 }
 
-// Агрегированный прогресс ученика по задаче вне привязки к одному ДЗ.
 model Progress {
   id            String         @id @default(cuid())
   userId        String
@@ -511,26 +537,32 @@ model CodeTestCase {
 - `TaskType` — тип ЕГЭ №1–27; `Topic` — дополнительная тема, поэтому одна задача может иметь несколько тем.
 - `TaskSource` хранит происхождение и ссылку на оригинал; `ImportRun` делает импорт наблюдаемым и повторяемым. Полный исходный HTML не копируется автоматически.
 - `Task.statement` рендерится как обычный текст или проверенный Markdown; произвольный HTML из источника нельзя вставлять через `dangerouslySetInnerHTML`.
-- `Solution.steps` хранит последовательность шагов, а не один длинный текст. `AI_GENERATED` начинает как `DRAFT`; ученику показываются только решения со статусом `PUBLISHED`.
-- `Attempt` — неизменяемая история ответов. `Progress` и `HomeworkTaskProgress` — агрегаты для кабинета; обновляются в одной транзакции с попыткой.
-- Задачи, назначения и попытки архивируются статусом; физическое удаление не должно стирать историю прогресса. Для этого перед production миграцией нужно закрепить подходящие `onDelete` ограничения.
+- `Solution.steps` — поле JSON. Для 27 mock-заданий seed хранит в нём отдельные поля `analysis`, `key_idea`, `step_by_step`, `code_example` и `answer_explanation`; старые импортированные черновики могут оставаться списком шагов. `AI_GENERATED` начинает как `DRAFT`; ученику показываются только решения со статусом `PUBLISHED`.
+- `User.passwordHash` хранит bcrypt-хеш; публичная регистрация всегда создаёт `STUDENT`. Для повышения роли нужен доверенный административный процесс, не открытая форма регистрации.
+- `Homework` — шаблон с названием, будущим дедлайном, автором и непустым набором опубликованных задач. `HomeworkAssignment` ограничивает доступ конкретным учеником; `HomeworkTaskProgress` использует составной ключ `assignmentId_taskId`.
+- `Attempt` — история ответов. `Progress` и прогресс по домашнему заданию обновляются в одной транзакции с попыткой; анонимная проверка ответа не создаёт пользовательский прогресс.
+- Для задач/домашних заданий предусмотрены статусы архивации; ограничения внешних ключей не дают случайно удалить историю. Перед production требуется согласовать сроки хранения и удаление пользовательских данных.
 - `CodeTestCase.visibility = HIDDEN` означает, что тесты доступны только серверному проверяющему/изолированному runner, не API каталога.
-- На следующем техническом проходе Prisma-схему нужно проверить командой `prisma validate`, а миграцию — прогнать на чистой PostgreSQL до реализации страниц.
+- `npx prisma validate` прошёл. Интеграционные миграции и seed нужно проверить на чистой PostgreSQL; миграционный каталог пока не добавлен.
 
-## 5. Черновой контракт API
+## 5. Реализованный контракт API
 
 | Метод и маршрут | Назначение | Ограничения |
 |---|---|---|
-| `GET /api/tasks?number=&topic=&difficulty=&q=&cursor=` | Фильтрованный каталог с пагинацией | Возвращает только опубликованные задачи и публичные поля. |
-| `GET /api/tasks/:taskId` | Условие, тип, темы, уровень и доступные примеры | Не содержит эталонный ответ, скрытые тесты или черновое решение. |
-| `POST /api/tasks/:taskId/attempts` | Проверка ответа/кода и запись попытки | Авторизация, Zod-валидация, лимит частоты, нормализация ответа; транзакционно обновляет агрегаты. |
-| `GET /api/tasks/:taskId/solution` | Получение пошагового разбора | Только опубликованное решение; сервер решает, когда оно доступно. |
-| `GET /api/dashboard` | Прогресс, последние попытки, назначенное ДЗ | Только данные текущего пользователя; `private, no-store`. |
-| `POST /api/homework` | Создание ДЗ учителем | Проверка роли `TEACHER`/`ADMIN`, ученика и существования каждого задания. |
-| `GET /api/homework/:id` | Просмотр назначенного ДЗ | Только назначенный ученик, автор-учитель или администратор. |
-| `PATCH /api/homework/:id` | Изменение статуса/состава до выдачи | Проверка владельца и запрет изменения закрытого ДЗ. |
+| `GET /api/tasks` | Фильтрованный публичный каталог | Только опубликованные задания и публичные поля; ожидаемый ответ исключён из DTO. |
+| `GET /api/tasks/:id` | Условие, тип, темы и сложность | Не возвращает эталонный ответ или текст решения. |
+| `POST /api/tasks/:id/check` | Проверка ответа и запись попытки | Zod, нормализация. Ответ проверяется и без входа, но сохраняется в прогресс только при действующей сессии; `homeworkAssignmentId` валидируется по владельцу и составу ДЗ. |
+| `GET /api/tasks/:id/solution` | Структурированный разбор | UI открывает его после проверки ответа; endpoint разборов — отдельный от открытого DTO каталога. |
+| `GET /api/user/progress` | Статистика и история прогресса | Только текущий вошедший пользователь, `401` без сессии, `private, no-store`. |
+| `GET /api/user/homework` | Назначения текущего пользователя | Только собственные назначения; чужие записи не включаются. |
+| `GET/POST /api/homework` | Список созданных работ и создание | Только `TEACHER`/`ADMIN`; сервер проверяет название, будущий дедлайн, непустой набор опубликованных заданий и роли учеников. |
+| `GET /api/homework/students` | Кандидаты на назначение | Только `TEACHER`/`ADMIN`. |
+| `GET /api/homework/:id` | Детали домашней работы | Ученику — только если он назначен; учителю — только своя работа; администратору — согласно роли. Ответ содержит условия, но не `expectedAnswer`/`Solution.steps`. |
+| `POST /api/homework/:id/assign` | Назначение ученикам | Только автор/администратор; повторная выдача идемпотентна, ученики проверяются по роли. |
+| `POST /api/homework/:id/complete` | Завершение назначения | Только назначенный ученик и только после завершения всех задач; истёкший срок сохраняется как опоздание. |
+| `GET/PUT /api/admin/solutions` | Чтение/замена локального каталога разборов | Требует сессию `ADMIN` и `x-admin-secret` (минимум 32 байта); PUT валидирует схему и покрытие всех 27 mock-заданий. |
 
-Для ответов API использовать стабильные коды ошибок (`400`, `401`, `403`, `404`, `409`, `422`, `429`) и единый формат ошибки. Для каждого запроса отдельно проверять роль и ownership — одного middleware недостаточно.
+Для каждого запроса отдельно проверяются роль и владение записью; одного скрытия кнопки или middleware недостаточно. Ошибки API возвращаются с кодами `400`, `401`, `403`, `404`, `409`, `422` либо `503`.
 
 ## 6. React Bits: компоненты и места использования
 
@@ -569,8 +601,8 @@ model CodeTestCase {
 
 1. **Этап 1 — архитектура: завершён.** Зафиксированы дерево, схема, API и UI-паттерны (этот документ).
 2. **Этап 2 — импорт: завершён как CLI-прототип.** Добавлены два адаптера, нормализация, JSON, dry-run/retry и тесты; offline mock проверен. Живой сбор не запускался, разрешённость источников и права на публикацию не подтверждены.
-3. **Этап 3 — UI-прототип: реализован.** Добавлены главная, каталог, страница задания, кабинет, Route Handlers и Prisma seed. Seed и миграции требуют доступной PostgreSQL и не считаются выполненными до успешного запуска.
-4. **Этап 4 — проверенные ответы и разборы:** следующий этап; добавить аутентификацию/RBAC, редактор и процесс проверки контента, сохранить пользовательский код вне API-процесса.
-5. **Этап 5 — ДЗ:** выдача заданий учителем, кабинет, прогресс и история.
+3. **Этап 3 — UI-прототип: реализован.** Добавлены главная, каталог, страница задания, личный кабинет, Route Handlers и Prisma seed. Без доступной PostgreSQL seed и реальные миграции не запускались.
+4. **Этап 4 — проверенные ответы и разборы: реализован для 27 синтетических задач.** Разборы валидируются, читаются через отдельный API и отображаются в тренажёре после проверки. Примеры кода включены в требуемые разборы; фактический seed ожидает PostgreSQL.
+5. **Этап 5 — Auth.js и домашние задания: MVP-реализация добавлена.** Credentials-вход, bcrypt, регистрация, защищённый прогресс, `/admin/*`, API и UI создания/назначения/завершения реализованы. До production нужны интеграционные/браузерные тесты, запуск на чистой PostgreSQL и ревью политики регистрации/восстановления пароля.
 
-Перед production отдельно внедрить Auth.js и ownership checks из раздела 2. Сейчас кабинет использует анонимную cookie-сессию без персональных данных; демонстрационные попытки без PostgreSQL хранятся только в памяти процесса.
+Следующие технические шаги: добавить и применить миграцию на чистой PostgreSQL, выполнить seed, протестировать изоляцию пользователей/ролей и дедлайны, включить ограничение частоты для регистрации/входа и настроить безопасную процедуру выдачи учительских/административных ролей. Изолированный runner пользовательского кода остаётся отдельной задачей.

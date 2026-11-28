@@ -82,6 +82,12 @@ enum HomeworkStatus {
   ARCHIVED
 }
 
+enum HomeworkAssignmentStatus {
+  ASSIGNED
+  IN_PROGRESS
+  COMPLETED
+}
+
 enum TestVisibility {
   PUBLIC
   HIDDEN
@@ -93,20 +99,21 @@ model User {
   email         String?   @unique
   emailVerified DateTime?
   image         String?
+  passwordHash  String?   @db.VarChar(255)
   role          UserRole  @default(STUDENT)
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
 
-  accounts          Account[]
-  sessions          Session[]
-  authoredHomework  HomeworkAssignment[] @relation("HomeworkAuthor")
-  assignedHomework HomeworkAssignment[] @relation("HomeworkStudent")
-  attempts          Attempt[]
-  progress          Progress[]
-  reviewedSolutions Solution[]           @relation("SolutionReviewer")
+  accounts            Account[]
+  sessions            Session[]
+  createdHomeworks    Homework[]           @relation("HomeworkCreator")
+  homeworkAssignments HomeworkAssignment[] @relation("HomeworkStudent")
+  attempts            Attempt[]
+  progress            Progress[]
+  reviewedSolutions   Solution[]           @relation("SolutionReviewer")
 }
 
-// Standard Auth.js Prisma Adapter tables. Authentication UI is outside this prototype.
+// Auth.js Prisma Adapter tables; Credentials sign-in uses JWT sessions and local password hashes.
 model Account {
   userId            String
   type              String
@@ -164,21 +171,22 @@ model Task {
   id             String                @id @default(cuid())
   taskTypeId     String
   statement      String                @db.Text
-  answerFormat   AnswerFormat           @default(TEXT)
+  answerFormat   AnswerFormat          @default(TEXT)
   expectedAnswer String?               @db.Text
-  difficulty     Difficulty             @default(STANDARD)
-  status         TaskPublicationStatus  @default(DRAFT)
-  createdAt      DateTime               @default(now())
-  updatedAt      DateTime               @updatedAt
+  difficulty     Difficulty            @default(STANDARD)
+  status         TaskPublicationStatus @default(DRAFT)
+  createdAt      DateTime              @default(now())
+  updatedAt      DateTime              @updatedAt
 
-  taskType      TaskType       @relation(fields: [taskTypeId], references: [id], onDelete: Restrict)
-  topicLinks    TaskTopic[]
-  sourceRecords TaskSource[]
-  solutions     Solution[]
-  homeworkLinks HomeworkTask[]
-  codeTests     CodeTestCase[]
-  attempts      Attempt[]
-  progress      Progress[]
+  taskType         TaskType               @relation(fields: [taskTypeId], references: [id], onDelete: Restrict)
+  topicLinks       TaskTopic[]
+  sourceRecords    TaskSource[]
+  solutions        Solution[]
+  homeworkLinks    HomeworkTask[]
+  homeworkProgress HomeworkTaskProgress[]
+  codeTests        CodeTestCase[]
+  attempts         Attempt[]
+  progress         Progress[]
 
   @@index([taskTypeId, status, difficulty])
   @@index([status, createdAt])
@@ -187,37 +195,37 @@ model Task {
 model TaskTopic {
   taskId  String
   topicId String
-  task    Task  @relation(fields: [taskId], references: [id], onDelete: Cascade)
-  topic   Topic @relation(fields: [topicId], references: [id], onDelete: Cascade)
+  task    Task   @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  topic   Topic  @relation(fields: [topicId], references: [id], onDelete: Cascade)
 
   @@id([taskId, topicId])
   @@index([topicId])
 }
 
 model Source {
-  id               String   @id @default(cuid())
-  key              String   @unique
+  id               String       @id @default(cuid())
+  key              String       @unique
   displayName      String
   baseUrl          String
   termsUrl         String?
-  crawlApproved    Boolean  @default(false)
+  crawlApproved    Boolean      @default(false)
   policyReviewedAt DateTime?
   taskRecords      TaskSource[]
   importRuns       ImportRun[]
-  createdAt        DateTime @default(now())
+  createdAt        DateTime     @default(now())
 }
 
 model TaskSource {
-  id              String      @id @default(cuid())
+  id              String       @id @default(cuid())
   taskId          String
   sourceId        String
   canonicalUrl    String
   externalId      String?
-  officialAnswer  String?     @db.Text
+  officialAnswer  String?      @db.Text
   rightsStatus    RightsStatus @default(UNKNOWN)
   contentHash     String
   adapterMetadata Json?
-  fetchedAt       DateTime    @default(now())
+  fetchedAt       DateTime     @default(now())
 
   task   Task   @relation(fields: [taskId], references: [id], onDelete: Restrict)
   source Source @relation(fields: [sourceId], references: [id], onDelete: Restrict)
@@ -228,15 +236,15 @@ model TaskSource {
 }
 
 model ImportRun {
-  id           String         @id @default(cuid())
+  id           String          @id @default(cuid())
   sourceId     String
   status       ImportRunStatus @default(RUNNING)
-  startedAt    DateTime       @default(now())
+  startedAt    DateTime        @default(now())
   finishedAt   DateTime?
-  recordsRead  Int            @default(0)
-  createdCount Int            @default(0)
-  updatedCount Int            @default(0)
-  errorSummary String?        @db.Text
+  recordsRead  Int             @default(0)
+  createdCount Int             @default(0)
+  updatedCount Int             @default(0)
+  errorSummary String?         @db.Text
 
   source Source @relation(fields: [sourceId], references: [id], onDelete: Restrict)
 
@@ -264,38 +272,53 @@ model Solution {
   @@index([taskId, status])
 }
 
+model Homework {
+  id          String         @id @default(cuid())
+  title       String
+  description String?        @db.Text
+  deadline    DateTime
+  createdBy   String
+  status      HomeworkStatus @default(DRAFT)
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+
+  creator     User                 @relation("HomeworkCreator", fields: [createdBy], references: [id], onDelete: Restrict)
+  assignments HomeworkAssignment[]
+  tasks       HomeworkTask[]
+
+  @@index([createdBy, createdAt])
+  @@index([status, deadline])
+}
+
 model HomeworkAssignment {
-  id           String        @id @default(cuid())
-  teacherId    String
-  studentId    String
-  title        String
-  instructions String?       @db.Text
-  status       HomeworkStatus @default(DRAFT)
-  assignedAt   DateTime?
-  dueAt        DateTime?
-  createdAt    DateTime      @default(now())
-  updatedAt    DateTime      @updatedAt
+  id          String                   @id @default(cuid())
+  homeworkId  String
+  userId      String
+  status      HomeworkAssignmentStatus @default(ASSIGNED)
+  assignedAt  DateTime?
+  completedAt DateTime?
 
-  teacher  User          @relation("HomeworkAuthor", fields: [teacherId], references: [id], onDelete: Restrict)
-  student  User          @relation("HomeworkStudent", fields: [studentId], references: [id], onDelete: Restrict)
-  tasks    HomeworkTask[]
-  attempts Attempt[]
+  homework     Homework               @relation(fields: [homeworkId], references: [id], onDelete: Cascade)
+  student      User                   @relation("HomeworkStudent", fields: [userId], references: [id], onDelete: Cascade)
+  taskProgress HomeworkTaskProgress[]
+  attempts     Attempt[]
 
-  @@index([studentId, dueAt])
-  @@index([teacherId, createdAt])
+  @@unique([homeworkId, userId])
+  @@index([userId, status])
+  @@index([homeworkId, assignedAt])
 }
 
 model HomeworkTask {
-  assignmentId String
-  taskId       String
-  position     Int
-  points       Int                   @default(1)
-  assignment   HomeworkAssignment    @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
-  task         Task                  @relation(fields: [taskId], references: [id], onDelete: Restrict)
-  progress     HomeworkTaskProgress?
+  homeworkId String
+  taskId     String
+  position   Int
+  points     Int    @default(1)
 
-  @@id([assignmentId, taskId])
-  @@unique([assignmentId, position])
+  homework Homework @relation(fields: [homeworkId], references: [id], onDelete: Cascade)
+  task     Task     @relation(fields: [taskId], references: [id], onDelete: Restrict)
+
+  @@id([homeworkId, taskId])
+  @@unique([homeworkId, position])
   @@index([taskId])
 }
 
@@ -308,9 +331,11 @@ model HomeworkTaskProgress {
   completedAt   DateTime?
   updatedAt     DateTime       @updatedAt
 
-  homeworkTask HomeworkTask @relation(fields: [assignmentId, taskId], references: [assignmentId, taskId], onDelete: Cascade)
+  assignment HomeworkAssignment @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  task       Task               @relation(fields: [taskId], references: [id], onDelete: Restrict)
 
   @@id([assignmentId, taskId])
+  @@index([taskId, status])
 }
 
 model Progress {

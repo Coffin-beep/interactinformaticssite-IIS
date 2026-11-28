@@ -12,9 +12,22 @@ function formatDate(value: string): string {
   return new Intl.DateTimeFormat("ru-RU", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }).format(new Date(value));
 }
 
+interface HomeworkSummary {
+  id: string;
+  assignmentId: string;
+  title: string;
+  deadline: string;
+  taskCount: number;
+  completedCount: number;
+  assignmentStatus: "ASSIGNED" | "IN_PROGRESS" | "COMPLETED";
+}
+
 export function DashboardClient() {
   const [data, setData] = useState<UserProgressView | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [homeworks, setHomeworks] = useState<HomeworkSummary[]>([]);
+  const [homeworkError, setHomeworkError] = useState<string | null>(null);
+  const [homeworksLoading, setHomeworksLoading] = useState(true);
   const [refreshKey, setRefreshKey] = useState(0);
 
   useEffect(() => {
@@ -35,6 +48,27 @@ export function DashboardClient() {
       });
     return () => controller.abort();
   }, [refreshKey]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setHomeworksLoading(true);
+    fetch("/api/user/homework", { signal: controller.signal, headers: { Accept: "application/json" } })
+      .then(async (response) => {
+        const body: unknown = await response.json();
+        if (!response.ok) {
+          const message = body && typeof body === "object" && "error" in body ? String(body.error) : "Не удалось загрузить домашние задания.";
+          throw new Error(message);
+        }
+        return body as { homeworks?: HomeworkSummary[] };
+      })
+      .then((result) => { setHomeworks(result.homeworks ?? []); setHomeworkError(null); })
+      .catch((fetchError: unknown) => {
+        if (fetchError instanceof Error && fetchError.name === "AbortError") return;
+        setHomeworkError(fetchError instanceof Error ? fetchError.message : "Не удалось загрузить домашние задания.");
+      })
+      .finally(() => setHomeworksLoading(false));
+    return () => controller.abort();
+  }, []);
 
   if (error && !data) {
     return (
@@ -57,10 +91,10 @@ export function DashboardClient() {
 
   return (
     <div>
-      {data.demoMode && (
-        <div className="mb-6 flex items-start gap-3 rounded-2xl border border-violet-200/15 bg-violet-200/[.045] p-4 text-sm text-violet-100/90">
-          <CalendarDays aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-violet-200" />
-          <p><strong className="font-semibold text-violet-100">Анонимный режим.</strong> Вход не требуется, профиль привязан к этому браузеру. {data.storageMode === "memory" ? "Без PostgreSQL попытки хранятся только в памяти процесса и сбрасываются при перезапуске сервера." : "Прогресс сохраняется в PostgreSQL; очистка cookie создаст новый профиль."} Это прототип, не используйте его для хранения персональных данных.</p>
+      {data.storageMode === "memory" && (
+        <div role="status" className="mb-6 flex items-start gap-3 rounded-2xl border border-amber-200/15 bg-amber-200/[.045] p-4 text-sm text-amber-100/90">
+          <CalendarDays aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-amber-200" />
+          <p><strong className="font-semibold text-amber-100">Временное хранилище.</strong> Подключение к PostgreSQL недоступно, поэтому изменения этого сеанса могут не сохраниться.</p>
         </div>
       )}
       {error && <p role="status" className="mb-5 text-sm text-amber-200">Показаны последние доступные данные. {error}</p>}
@@ -107,11 +141,39 @@ export function DashboardClient() {
         </section>
 
         <section className="space-y-5">
-          <div className="rounded-3xl border border-dashed border-white/[.12] bg-white/[.02] p-5 sm:p-6">
-            <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-[.16em] text-amber-200"><Clock3 aria-hidden="true" className="size-4" /> Домашние задания</div>
-            <h2 className="mt-3 text-lg font-bold text-white">Здесь будет ваш план</h2>
-            <p className="mt-2 text-sm leading-6 text-slate-400">Когда учитель назначит работу, список и сроки появятся в этом блоке.</p>
-            <p className="mt-4 inline-flex items-center gap-2 rounded-full border border-white/[.08] px-3 py-1.5 text-xs text-slate-400"><CalendarDays aria-hidden="true" className="size-3.5" /> Пока нет назначений</p>
+          <div className="rounded-3xl border border-white/[.08] bg-panel/70 p-5 sm:p-6">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-[.16em] text-amber-200"><Clock3 aria-hidden="true" className="size-4" /> Мои домашние задания</div>
+              <Link href="/homework" className="text-xs font-semibold text-cyan-200 hover:text-white">Все</Link>
+            </div>
+            {homeworksLoading ? (
+              <p role="status" className="mt-4 text-sm text-slate-400">Загружаем домашние задания…</p>
+            ) : homeworkError ? (
+              <p role="alert" className="mt-4 text-sm text-amber-200">{homeworkError}</p>
+            ) : homeworks.length ? (
+              <ul className="mt-4 space-y-3">
+                {homeworks.slice(0, 3).map((homework) => {
+                  const daysLeft = Math.ceil((Date.parse(homework.deadline) - Date.now()) / 86_400_000);
+                  const completed = homework.assignmentStatus === "COMPLETED";
+                  const deadlineLabel = completed ? "Выполнено" : daysLeft < 0 ? "Просрочено" : daysLeft === 0 ? "Сдать сегодня" : daysLeft === 1 ? "Остался 1 день" : daysLeft <= 7 ? `Осталось ${daysLeft} дн.` : "Больше недели";
+                  const deadlineClass = completed ? "text-emerald-200" : daysLeft < 0 ? "text-rose-200" : daysLeft <= 7 ? "text-amber-200" : "text-emerald-200";
+                  return (
+                    <li key={homework.assignmentId} className="rounded-2xl border border-white/[.06] bg-white/[.025] p-3">
+                      <Link href={`/homework/${encodeURIComponent(homework.id)}`} className="block rounded-lg text-sm font-semibold text-slate-100 hover:text-cyan-100">{homework.title}</Link>
+                      <div className="mt-2 flex items-center justify-between gap-2 text-xs text-slate-400">
+                        <span>{homework.completedCount}/{homework.taskCount} заданий</span>
+                        <span className={deadlineClass}>{deadlineLabel} · {formatDate(homework.deadline)}</span>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : (
+              <div className="mt-4 rounded-2xl bg-white/[.025] p-4 text-center">
+                <p className="text-sm text-slate-400">Назначений пока нет.</p>
+                <Link href="/homework" className="mt-3 inline-flex items-center gap-1 text-sm font-semibold text-cyan-200 hover:text-white">Открыть список <ArrowRight aria-hidden="true" className="size-4" /></Link>
+              </div>
+            )}
           </div>
 
           <div className="rounded-3xl border border-white/[.08] bg-panel/70 p-5 sm:p-6">

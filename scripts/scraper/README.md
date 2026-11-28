@@ -24,14 +24,14 @@ python main.py --output /tmp/ege-tasks.json
 python -m unittest discover -s tests -v
 ```
 
-The default output is `scripts/scraper/data/tasks.json`; progress is stored in `scripts/scraper/checkpoints.json`. Checkpoints are ignored. The repository tracks only an eight-record `mock` dataset at the default output path for local UI development; it contains synthetic examples, not copied source content. Do not commit live-scraped records until source terms and redistribution rights have been reviewed.
+The default output is `scripts/scraper/data/tasks.json`; progress is stored in `scripts/scraper/checkpoints.json`. Checkpoints are ignored. The repository tracks a 27-record `mock` dataset at the default output path for local UI development; it contains synthetic examples, not copied source content. Do not commit live-scraped records until source terms and redistribution rights have been reviewed.
 
 ## Important source and access rules
 
 - The crawler checks each origin's `robots.txt` before requesting a page and fails closed if it cannot verify the rules. HTTP 404 for `robots.txt` means there are no published rules; 401/403, network failures, and disallowed paths stop that fetch.
 - Review each site's terms and permissions before retaining or republishing task text or answers. A public URL alone is not permission to republish copyrighted content. `SCRAPER_STORE_RAW_HTML=1` is off by default and should only be enabled when permitted.
 - The scraper uses one stable, identifying `User-Agent`, randomized 1.5–3.5 second minimum spacing, timeouts, a small request cap, and bounded retries. It does not rotate identities, use proxies, log in, click CAPTCHAs, or evade rate limits. `Retry-After` is honored.
-- If a source blocks access or its markup no longer matches the conservative extractor, the parser reports the issue and returns no records. It does not manufacture source data. When neither source produces data and no previous cache exists, the CLI writes eight clearly labeled synthetic `mock` records for development only.
+- If a source blocks access or its markup no longer matches the conservative extractor, the parser reports the issue and returns no records. It does not manufacture source data. When neither source produces data and no previous cache exists, the CLI writes 27 clearly labeled synthetic `mock` records for development only.
 
 ## JSON-to-Prisma mapping
 

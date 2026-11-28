@@ -9,7 +9,10 @@ import { getPublicTaskById, listTasks } from "@/lib/tasks/service";
 
 export const dynamic = "force-dynamic";
 
-type TaskRouteProps = { params: Promise<{ id: string }> };
+type TaskRouteProps = {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ homeworkAssignmentId?: string | string[] }>;
+};
 
 function normalizeTaskId(id: string): string {
   try {
@@ -28,9 +31,12 @@ export async function generateMetadata({ params }: TaskRouteProps): Promise<Meta
   };
 }
 
-export default async function TaskDetailPage({ params }: TaskRouteProps) {
-  const { id } = await params;
+export default async function TaskDetailPage({ params, searchParams }: TaskRouteProps) {
+  const [{ id }, query] = await Promise.all([params, searchParams]);
   const taskId = normalizeTaskId(id);
+  const homeworkAssignmentId = typeof query.homeworkAssignmentId === "string" && query.homeworkAssignmentId.length <= 200
+    ? query.homeworkAssignmentId
+    : undefined;
   const task = await getPublicTaskById(taskId);
   if (!task) notFound();
 
@@ -87,7 +93,7 @@ export default async function TaskDetailPage({ params }: TaskRouteProps) {
           </SpotlightCard>
 
           <div className="mt-5">
-            <TaskPracticePanel task={task} sameTopicIds={sameTopicIds} />
+            <TaskPracticePanel task={task} sameTopicIds={sameTopicIds} homeworkAssignmentId={homeworkAssignmentId} />
           </div>
         </article>
       </div>

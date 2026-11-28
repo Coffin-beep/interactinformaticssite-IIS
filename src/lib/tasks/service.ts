@@ -99,36 +99,30 @@ export async function listTasks(filters: TaskFilters = {}): Promise<TaskPageResu
   }
 }
 
-export interface TaskDetail extends PublicTask {
-  solution: string | null;
-}
+export type TaskDetail = PublicTask;
 
-function solutionToText(value: Prisma.JsonValue | null | undefined): string | null {
-  if (typeof value === "string") return value;
-  if (!Array.isArray(value)) return null;
-  const lines = value.flatMap((step) => {
-    if (!step || typeof step !== "object" || Array.isArray(step)) return [];
-    const explanation = step.explanation;
-    const title = step.title;
-    const text = typeof explanation === "string" ? explanation : "";
-    if (!text) return [];
-    return [typeof title === "string" && title !== "Разбор" ? `${title}\n${text}` : text];
-  });
-  return lines.join("\n\n") || null;
+function normalizeTaskId(id: string): string {
+  try {
+    return decodeURIComponent(id);
+  } catch {
+    return id;
+  }
 }
 
 function getFixtureTaskDetail(id: string): TaskDetail | null {
   const fixture = fixtureTaskById(id);
   if (!fixture) return null;
-  const { answer: _answer, source: _source, solutionDraft, ...publicTask } = fixture;
-  return { ...publicTask, solution: solutionDraft };
+  const { answer: _answer, source: _source, solutionDraft: _solutionDraft, ...publicTask } = fixture;
+  return publicTask;
 }
 
 export async function getPublicTaskById(id: string): Promise<TaskDetail | null> {
-  if (!process.env.DATABASE_URL) return getFixtureTaskDetail(id);
+  const taskId = normalizeTaskId(id);
+  if (!process.env.DATABASE_URL) return getFixtureTaskDetail(taskId);
   try {
     const row = await prisma.task.findFirst({
-      where: { id, status: TaskPublicationStatus.PUBLISHED },
+      where: { id: taskId, status: TaskPublicationStatus.PUBLISHED },
+
       select: {
         id: true,
         statement: true,
@@ -137,25 +131,14 @@ export async function getPublicTaskById(id: string): Promise<TaskDetail | null> 
         taskType: { select: { number: true } },
         topicLinks: { select: { topic: { select: { name: true } } } },
         sourceRecords: { select: { source: { select: { key: true } } } },
-        solutions: {
-          where: { status: "PUBLISHED" },
-          orderBy: { version: "desc" },
-          take: 1,
-          select: { steps: true },
-        },
       },
     });
-    if (row) {
-      return {
-        ...toPublicTask(row),
-        solution: solutionToText(row.solutions[0]?.steps),
-      };
-    }
+    if (row) return toPublicTask(row);
   } catch (error) {
     console.warn("Task detail database unavailable; checking the local fixture.", errorMessage(error));
   }
 
-  return getFixtureTaskDetail(id);
+  return getFixtureTaskDetail(taskId);
 }
 
 export interface CheckableTask {
@@ -179,10 +162,12 @@ function getFixtureTaskForCheck(id: string): CheckableTask | null {
 }
 
 export async function getTaskForCheck(id: string): Promise<CheckableTask | null> {
-  if (!process.env.DATABASE_URL) return getFixtureTaskForCheck(id);
+  const taskId = normalizeTaskId(id);
+  if (!process.env.DATABASE_URL) return getFixtureTaskForCheck(taskId);
   try {
     const task = await prisma.task.findFirst({
-      where: { id, status: TaskPublicationStatus.PUBLISHED },
+      where: { id: taskId, status: TaskPublicationStatus.PUBLISHED },
+
       select: {
         id: true,
         expectedAnswer: true,
@@ -203,7 +188,7 @@ export async function getTaskForCheck(id: string): Promise<CheckableTask | null>
     console.warn("Could not read task answer from database; using a demo fixture.", errorMessage(error));
   }
 
-  return getFixtureTaskForCheck(id);
+  return getFixtureTaskForCheck(taskId);
 }
 
 function getFixtureHomeStats(): HomeStats {

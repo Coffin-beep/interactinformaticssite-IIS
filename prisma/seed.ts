@@ -13,6 +13,8 @@ import {
 } from "@prisma/client";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { Pool } from "pg";
+import { readMockTaskCatalog } from "../src/lib/solutions/catalog";
+import { SolutionsFileSchema, type SolutionsFile } from "../src/lib/solutions/schema";
 
 const pool = new Pool({ connectionString: process.env.DATABASE_URL });
 const prisma = new PrismaClient({ adapter: new PrismaPg(pool) });
@@ -133,8 +135,42 @@ async function readTasks(): Promise<SeedTask[]> {
   });
 }
 
+async function readDetailedSolutions(): Promise<SolutionsFile> {
+  const filePath = path.resolve(process.cwd(), "data", "solutions.json");
+  let input: unknown;
+  try {
+    input = JSON.parse(await readFile(filePath, "utf8"));
+  } catch (error) {
+    throw new Error(`Could not read valid JSON from ${filePath}`, { cause: error });
+  }
+
+  const parsed = SolutionsFileSchema.safeParse(input);
+  if (!parsed.success) {
+    const issues = parsed.error.issues
+      .map((issue) => `${issue.path.join(".") || "solutions"}: ${issue.message}`)
+      .join("; ");
+    throw new Error(`solutions.json validation failed: ${issues}`);
+  }
+
+  const mockTasks = await readMockTaskCatalog();
+  const mockTaskNumbers = mockTasks.map(({ task_number }) => task_number).sort((left, right) => left - right);
+  const solutionTaskNumbers = Object.keys(parsed.data)
+    .map((key) => Number(key.slice("task_".length)))
+    .sort((left, right) => left - right);
+  if (
+    mockTaskNumbers.length !== 27 ||
+    mockTaskNumbers.some((number, index) => number !== index + 1) ||
+    solutionTaskNumbers.length !== mockTaskNumbers.length ||
+    solutionTaskNumbers.some((number, index) => number !== mockTaskNumbers[index])
+  ) {
+    throw new Error("solutions.json must contain one structured solution for each of the 27 mock tasks (task numbers 1–27).");
+  }
+
+  return parsed.data;
+}
+
 async function main(): Promise<void> {
-  const records = await readTasks();
+  const [records, solutions] = await Promise.all([readTasks(), readDetailedSolutions()]);
   let createdCount = 0;
   let updatedCount = 0;
 
@@ -243,14 +279,31 @@ async function main(): Promise<void> {
         },
       });
 
-      if (record.solution_draft?.trim()) {
-        const steps = [
-          {
-            step: 1,
-            title: "Разбор",
-            explanation: record.solution_draft.trim(),
-          },
-        ] satisfies Prisma.InputJsonValue;
+      const detailedSolution = isMock ? solutions[`task_${record.task_number}`] : undefined;
+      if (isMock && !detailedSolution) {
+        throw new Error(`No detailed solution found for mock task ${record.task_number}.`);
+      }
+
+      const steps: Prisma.InputJsonValue | null = detailedSolution
+        ? {
+            taskId: detailedSolution.taskId,
+            analysis: detailedSolution.analysis,
+            key_idea: detailedSolution.key_idea,
+            step_by_step: detailedSolution.step_by_step,
+            code_example: detailedSolution.code_example,
+            answer_explanation: detailedSolution.answer_explanation,
+          } satisfies Prisma.InputJsonObject
+        : record.solution_draft?.trim()
+          ? [
+              {
+                step: 1,
+                title: "Разбор",
+                explanation: record.solution_draft.trim(),
+              },
+            ] satisfies Prisma.InputJsonValue
+          : null;
+
+      if (steps) {
         const solutionKey = { taskId: task.id, version: 1 };
         const existingSolution = await tx.solution.findUnique({
           where: { taskId_version: solutionKey },
