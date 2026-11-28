@@ -16,8 +16,10 @@ function sentenceField(min: number, max: number, label: string) {
   });
 }
 
+const TaskIdSchema = z.string().min(1).max(200).regex(/^[A-Za-z0-9][A-Za-z0-9:_-]*$/);
+
 export const DetailedSolutionSchema = z.object({
-  taskId: z.string().trim().regex(/^[1-9]\d*$/, "taskId must be a positive task number"),
+  taskId: TaskIdSchema,
   analysis: sentenceField(2, 3, "analysis"),
   key_idea: sentenceField(1, 2, "key_idea"),
   step_by_step: z.array(z.string().trim().min(1).max(2_000)).min(3).max(5),
@@ -25,25 +27,17 @@ export const DetailedSolutionSchema = z.object({
   answer_explanation: sentenceField(2, 3, "answer_explanation"),
 }).strict();
 
-const EXPECTED_TASK_KEYS = Array.from({ length: 27 }, (_, index) => `task_${index + 1}`);
-
 export const SolutionsFileSchema = z
-  .record(z.string().regex(/^task_[1-9]\d*$/), DetailedSolutionSchema)
+  .record(TaskIdSchema, DetailedSolutionSchema)
   .superRefine((solutions, context) => {
-    const keys = Object.keys(solutions);
-    if (keys.length !== EXPECTED_TASK_KEYS.length || EXPECTED_TASK_KEYS.some((key) => !(key in solutions))) {
-      context.addIssue({
-        code: "custom",
-        message: `The solutions file must contain exactly ${EXPECTED_TASK_KEYS.join(", ")}`,
-      });
-    }
-
     for (const [key, solution] of Object.entries(solutions)) {
-      if (key !== `task_${solution.taskId}`) {
+      const legacyTaskKey = /^task_([1-9]\d*)$/.exec(key);
+      const expectedTaskId = legacyTaskKey?.[1] ?? key;
+      if (expectedTaskId !== solution.taskId) {
         context.addIssue({
           code: "custom",
           path: [key, "taskId"],
-          message: "The task key must match solution.taskId",
+          message: "The solution key must identify the same task as solution.taskId",
         });
       }
     }

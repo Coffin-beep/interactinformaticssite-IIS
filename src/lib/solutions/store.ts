@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { readFile, rename, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { readOriginalTaskCatalog } from "@/lib/solutions/catalog";
 import { SolutionsFileSchema, type SolutionsFile } from "@/lib/solutions/schema";
 
 const solutionsPath = path.resolve(process.cwd(), "data", "solutions.json");
@@ -9,6 +10,21 @@ export class SolutionsStoreError extends Error {
   constructor(message: string, options?: ErrorOptions) {
     super(message, options);
     this.name = "SolutionsStoreError";
+  }
+}
+
+async function assertCatalogCoverage(solutions: SolutionsFile): Promise<void> {
+  let taskIds: string[];
+  try {
+    taskIds = (await readOriginalTaskCatalog()).map(({ external_id }) => external_id);
+  } catch (error) {
+    throw new SolutionsStoreError("Не удалось проверить разборы по локальному каталогу заданий.", { cause: error });
+  }
+
+  const expected = [...taskIds].sort();
+  const received = Object.keys(solutions).sort();
+  if (expected.length !== received.length || expected.some((taskId, index) => taskId !== received[index])) {
+    throw new SolutionsStoreError("Файл data/solutions.json должен содержать ровно по одному разбору для каждого авторского задания.");
   }
 }
 
@@ -35,6 +51,7 @@ export async function readSolutionsFile(): Promise<SolutionsFile> {
     throw new SolutionsStoreError("Файл data/solutions.json повреждён или не соответствует схеме.", { cause: parsed.error });
   }
 
+  await assertCatalogCoverage(parsed.data);
   return parsed.data;
 }
 
@@ -43,6 +60,7 @@ export async function writeSolutionsFile(input: unknown): Promise<SolutionsFile>
   if (!parsed.success) {
     throw new SolutionsStoreError("Данные разбора не соответствуют схеме.", { cause: parsed.error });
   }
+  await assertCatalogCoverage(parsed.data);
 
   const temporaryPath = path.join(path.dirname(solutionsPath), `.solutions-${randomUUID()}.tmp`);
   try {

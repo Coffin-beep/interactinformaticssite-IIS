@@ -28,6 +28,7 @@ export function TaskCard({ task }: { task: PublicTask }) {
         </div>
         <div className="flex flex-col items-end gap-2">
           <DifficultyBadge difficulty={task.difficulty} />
+          {task.isOriginal && <span className="rounded-full border border-cyan-200/20 bg-cyan-200/[.07] px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[.08em] text-cyan-100">Авторское</span>}
           {task.isDemo && <span className="rounded-full border border-amber-200/20 bg-amber-200/[.07] px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[.08em] text-amber-100">Демо</span>}
         </div>
       </div>

@@ -16,13 +16,12 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
 
   try {
     const task = await getPublicTaskById(id);
-    const taskNumber = task?.taskNumber;
-    if (!taskNumber) {
+    if (!task) {
       return NextResponse.json({ found: false, message: missingMessage }, { status: 404, headers: noStoreHeaders });
     }
 
     const solutions = await readSolutionsFile();
-    const solution = solutions[`task_${taskNumber}`];
+    const solution = solutions[task.id];
     if (!solution) {
       return NextResponse.json({ found: false, message: missingMessage }, { status: 404, headers: noStoreHeaders });
     }

@@ -136,7 +136,7 @@ async function readTasks(): Promise<SeedTask[]> {
 }
 
 async function readDetailedSolutions(): Promise<SolutionsFile> {
-  const filePath = path.resolve(process.cwd(), "data", "solutions.json");
+  const filePath = path.resolve(process.cwd(), "data", "mock_solutions.json");
   let input: unknown;
   try {
     input = JSON.parse(await readFile(filePath, "utf8"));
@@ -149,7 +149,7 @@ async function readDetailedSolutions(): Promise<SolutionsFile> {
     const issues = parsed.error.issues
       .map((issue) => `${issue.path.join(".") || "solutions"}: ${issue.message}`)
       .join("; ");
-    throw new Error(`solutions.json validation failed: ${issues}`);
+    throw new Error(`mock_solutions.json validation failed: ${issues}`);
   }
 
   const mockTasks = await readMockTaskCatalog();

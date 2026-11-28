@@ -70,6 +70,7 @@ export default async function TaskDetailPage({ params, searchParams }: TaskRoute
                 {task.topic && <span className="rounded-full border border-cyan-200/15 bg-cyan-200/[.06] px-3 py-1.5 text-xs font-medium text-cyan-100">{task.topic}</span>}
               </div>
             </div>
+            {task.isOriginal && <p className="mt-4 inline-flex rounded-full border border-cyan-200/15 bg-cyan-200/[.05] px-3 py-1.5 text-xs text-cyan-100/90">Авторское тренировочное задание. Не является официальным заданием ЕГЭ.</p>}
             {task.isDemo && <p className="mt-4 inline-flex rounded-full border border-amber-200/15 bg-amber-200/[.05] px-3 py-1.5 text-xs text-amber-100/90">Демонстрационное синтетическое задание из локального scraper JSON.</p>}
           </header>
 

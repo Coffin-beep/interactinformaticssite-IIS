@@ -196,7 +196,7 @@ function getFixtureHomeStats(): HomeStats {
     taskCount: fixtureTasks.length,
     topicCount: fixtureTopics().length,
     taskTypeCount: new Set(fixtureTasks.map((task) => task.taskNumber)).size,
-    demoTaskCount: fixtureTasks.length,
+    demoTaskCount: fixtureTasks.filter((task) => task.isDemo).length,
     source: "fixture",
   };
 }

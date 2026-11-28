@@ -4,7 +4,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getAuthenticatedUser } from "@/lib/auth";
 import { SolutionsFileSchema } from "@/lib/solutions/schema";
 import { readSolutionsFile, SolutionsStoreError, writeSolutionsFile } from "@/lib/solutions/store";
-import { readMockTaskCatalog } from "@/lib/solutions/catalog";
+import { readOriginalTaskCatalog } from "@/lib/solutions/catalog";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -35,17 +35,16 @@ async function validateAgainstCatalog(input: unknown) {
     return { success: false as const, message: "Данные не соответствуют схеме", issues: parsed.error.issues };
   }
 
-  const tasks = await readMockTaskCatalog();
-  const taskNumbers = new Set(tasks.map(({ task_number }) => String(task_number)));
-  const fileNumbers = Object.keys(parsed.data).map((key) => key.slice("task_".length)).sort((left, right) => Number(left) - Number(right));
-  const catalogNumbers = [...taskNumbers].sort((left, right) => Number(left) - Number(right));
+  const tasks = await readOriginalTaskCatalog();
+  const catalogIds = tasks.map(({ external_id }) => external_id).sort();
+  const solutionIds = Object.keys(parsed.data).sort();
 
-  if (fileNumbers.length !== catalogNumbers.length || fileNumbers.some((number, index) => number !== catalogNumbers[index])) {
+  if (solutionIds.length !== catalogIds.length || solutionIds.some((id, index) => id !== catalogIds[index])) {
     return {
       success: false as const,
-      message: "Разборы должны покрывать ровно все mock-задания из tasks.json.",
-      expectedTaskNumbers: catalogNumbers,
-      receivedTaskNumbers: fileNumbers,
+      message: "Разборы должны покрывать ровно все задания из authored_tasks.json.",
+      expectedTaskIds: catalogIds,
+      receivedTaskIds: solutionIds,
     };
   }
 

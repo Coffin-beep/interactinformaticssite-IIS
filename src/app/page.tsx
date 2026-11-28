@@ -232,6 +232,7 @@ function FeaturedTaskCard({ task }: { task: PublicTask | null }) {
             </span>
             <DifficultyBadge difficulty={task.difficulty} />
             {task.topic && <span className="rounded-full border border-cyan-100/10 bg-cyan-100/[.05] px-3 py-1.5 text-xs font-medium text-cyan-100">{task.topic}</span>}
+            {task.isOriginal && <span className="rounded-full border border-cyan-200/15 bg-cyan-200/[.06] px-2.5 py-1.5 text-[11px] font-semibold text-cyan-100">Авторское</span>}
             {task.isDemo && <span className="rounded-full border border-amber-200/15 bg-amber-200/[.06] px-2.5 py-1.5 text-[11px] font-semibold text-amber-100">Демо</span>}
           </div>
 

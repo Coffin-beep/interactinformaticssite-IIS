@@ -10,6 +10,7 @@ export interface PublicTask {
   condition: string;
   answerFormat: AnswerFormat;
   isDemo?: boolean;
+  isOriginal?: boolean;
 }
 
 export interface TaskPageResult {
