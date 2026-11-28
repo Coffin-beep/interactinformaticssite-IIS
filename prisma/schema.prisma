@@ -1,0 +1,389 @@
+generator client {
+  provider   = "prisma-client-js"
+  engineType = "client"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  STUDENT
+  TEACHER
+  ADMIN
+}
+
+enum Difficulty {
+  BASIC
+  STANDARD
+  ADVANCED
+}
+
+enum AnswerFormat {
+  TEXT
+  INTEGER
+  DECIMAL
+  CODE
+}
+
+enum TaskPublicationStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+enum ProgressStatus {
+  NOT_STARTED
+  IN_PROGRESS
+  COMPLETED
+  INCORRECT
+}
+
+enum AttemptResult {
+  CORRECT
+  INCORRECT
+  EXECUTION_ERROR
+}
+
+enum SolutionOrigin {
+  EDITORIAL
+  AI_GENERATED
+  IMPORTED
+}
+
+enum SolutionStatus {
+  DRAFT
+  IN_REVIEW
+  VERIFIED
+  PUBLISHED
+  REJECTED
+}
+
+enum RightsStatus {
+  UNKNOWN
+  LINK_ONLY
+  ATTRIBUTION_REQUIRED
+  PERMISSION_GRANTED
+  RESTRICTED
+}
+
+enum ImportRunStatus {
+  RUNNING
+  SUCCEEDED
+  PARTIAL
+  FAILED
+}
+
+enum HomeworkStatus {
+  DRAFT
+  ASSIGNED
+  CLOSED
+  ARCHIVED
+}
+
+enum HomeworkAssignmentStatus {
+  ASSIGNED
+  IN_PROGRESS
+  COMPLETED
+}
+
+enum TestVisibility {
+  PUBLIC
+  HIDDEN
+}
+
+model User {
+  id            String    @id @default(cuid())
+  name          String?
+  email         String?   @unique
+  emailVerified DateTime?
+  image         String?
+  passwordHash  String?   @db.VarChar(255)
+  role          UserRole  @default(STUDENT)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  accounts            Account[]
+  sessions            Session[]
+  createdHomeworks    Homework[]           @relation("HomeworkCreator")
+  homeworkAssignments HomeworkAssignment[] @relation("HomeworkStudent")
+  attempts            Attempt[]
+  progress            Progress[]
+  reviewedSolutions   Solution[]           @relation("SolutionReviewer")
+}
+
+// Auth.js Prisma Adapter tables; Credentials sign-in uses JWT sessions and local password hashes.
+model Account {
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([provider, providerAccountId])
+}
+
+model Session {
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+}
+
+model TaskType {
+  id          String   @id @default(cuid())
+  number      Int      @unique
+  slug        String   @unique
+  title       String
+  description String?  @db.Text
+  tasks       Task[]
+  createdAt   DateTime @default(now())
+}
+
+model Topic {
+  id        String      @id @default(cuid())
+  slug      String      @unique
+  name      String      @unique
+  taskLinks TaskTopic[]
+  createdAt DateTime    @default(now())
+}
+
+model Task {
+  id             String                @id @default(cuid())
+  taskTypeId     String
+  statement      String                @db.Text
+  answerFormat   AnswerFormat          @default(TEXT)
+  expectedAnswer String?               @db.Text
+  difficulty     Difficulty            @default(STANDARD)
+  status         TaskPublicationStatus @default(DRAFT)
+  createdAt      DateTime              @default(now())
+  updatedAt      DateTime              @updatedAt
+
+  taskType         TaskType               @relation(fields: [taskTypeId], references: [id], onDelete: Restrict)
+  topicLinks       TaskTopic[]
+  sourceRecords    TaskSource[]
+  solutions        Solution[]
+  homeworkLinks    HomeworkTask[]
+  homeworkProgress HomeworkTaskProgress[]
+  codeTests        CodeTestCase[]
+  attempts         Attempt[]
+  progress         Progress[]
+
+  @@index([taskTypeId, status, difficulty])
+  @@index([status, createdAt])
+}
+
+model TaskTopic {
+  taskId  String
+  topicId String
+  task    Task   @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  topic   Topic  @relation(fields: [topicId], references: [id], onDelete: Cascade)
+
+  @@id([taskId, topicId])
+  @@index([topicId])
+}
+
+model Source {
+  id               String       @id @default(cuid())
+  key              String       @unique
+  displayName      String
+  baseUrl          String
+  termsUrl         String?
+  crawlApproved    Boolean      @default(false)
+  policyReviewedAt DateTime?
+  taskRecords      TaskSource[]
+  importRuns       ImportRun[]
+  createdAt        DateTime     @default(now())
+}
+
+model TaskSource {
+  id              String       @id @default(cuid())
+  taskId          String
+  sourceId        String
+  canonicalUrl    String
+  externalId      String?
+  officialAnswer  String?      @db.Text
+  rightsStatus    RightsStatus @default(UNKNOWN)
+  contentHash     String
+  adapterMetadata Json?
+  fetchedAt       DateTime     @default(now())
+
+  task   Task   @relation(fields: [taskId], references: [id], onDelete: Restrict)
+  source Source @relation(fields: [sourceId], references: [id], onDelete: Restrict)
+
+  @@unique([sourceId, canonicalUrl])
+  @@index([taskId])
+  @@index([contentHash])
+}
+
+model ImportRun {
+  id           String          @id @default(cuid())
+  sourceId     String
+  status       ImportRunStatus @default(RUNNING)
+  startedAt    DateTime        @default(now())
+  finishedAt   DateTime?
+  recordsRead  Int             @default(0)
+  createdCount Int             @default(0)
+  updatedCount Int             @default(0)
+  errorSummary String?         @db.Text
+
+  source Source @relation(fields: [sourceId], references: [id], onDelete: Restrict)
+
+  @@index([sourceId, startedAt])
+}
+
+model Solution {
+  id              String         @id @default(cuid())
+  taskId          String
+  version         Int
+  origin          SolutionOrigin
+  status          SolutionStatus @default(DRAFT)
+  steps           Json
+  generationModel String?
+  reviewerId      String?
+  reviewedAt      DateTime?
+  publishedAt     DateTime?
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  task     Task  @relation(fields: [taskId], references: [id], onDelete: Restrict)
+  reviewer User? @relation("SolutionReviewer", fields: [reviewerId], references: [id], onDelete: SetNull)
+
+  @@unique([taskId, version])
+  @@index([taskId, status])
+}
+
+model Homework {
+  id          String         @id @default(cuid())
+  title       String
+  description String?        @db.Text
+  deadline    DateTime
+  createdBy   String
+  status      HomeworkStatus @default(DRAFT)
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+
+  creator     User                 @relation("HomeworkCreator", fields: [createdBy], references: [id], onDelete: Restrict)
+  assignments HomeworkAssignment[]
+  tasks       HomeworkTask[]
+
+  @@index([createdBy, createdAt])
+  @@index([status, deadline])
+}
+
+model HomeworkAssignment {
+  id          String                   @id @default(cuid())
+  homeworkId  String
+  userId      String
+  status      HomeworkAssignmentStatus @default(ASSIGNED)
+  assignedAt  DateTime?
+  completedAt DateTime?
+
+  homework     Homework               @relation(fields: [homeworkId], references: [id], onDelete: Cascade)
+  student      User                   @relation("HomeworkStudent", fields: [userId], references: [id], onDelete: Cascade)
+  taskProgress HomeworkTaskProgress[]
+  attempts     Attempt[]
+
+  @@unique([homeworkId, userId])
+  @@index([userId, status])
+  @@index([homeworkId, assignedAt])
+}
+
+model HomeworkTask {
+  homeworkId String
+  taskId     String
+  position   Int
+  points     Int    @default(1)
+
+  homework Homework @relation(fields: [homeworkId], references: [id], onDelete: Cascade)
+  task     Task     @relation(fields: [taskId], references: [id], onDelete: Restrict)
+
+  @@id([homeworkId, taskId])
+  @@unique([homeworkId, position])
+  @@index([taskId])
+}
+
+model HomeworkTaskProgress {
+  assignmentId  String
+  taskId        String
+  status        ProgressStatus @default(NOT_STARTED)
+  attemptCount  Int            @default(0)
+  lastAttemptAt DateTime?
+  completedAt   DateTime?
+  updatedAt     DateTime       @updatedAt
+
+  assignment HomeworkAssignment @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  task       Task               @relation(fields: [taskId], references: [id], onDelete: Restrict)
+
+  @@id([assignmentId, taskId])
+  @@index([taskId, status])
+}
+
+model Progress {
+  id            String         @id @default(cuid())
+  userId        String
+  taskId        String
+  status        ProgressStatus @default(NOT_STARTED)
+  attemptCount  Int            @default(0)
+  lastAttemptAt DateTime?
+  completedAt   DateTime?
+  updatedAt     DateTime       @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  task Task @relation(fields: [taskId], references: [id], onDelete: Restrict)
+
+  @@unique([userId, taskId])
+  @@index([userId, status])
+}
+
+model Attempt {
+  id                   String        @id @default(cuid())
+  userId               String
+  taskId               String
+  homeworkAssignmentId String?
+  submittedAnswer      String?       @db.Text
+  submittedCode        String?       @db.Text
+  codeLanguage         String?
+  result               AttemptResult
+  feedback             String?       @db.Text
+  durationSeconds      Int?
+  createdAt            DateTime      @default(now())
+
+  user               User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  task               Task                @relation(fields: [taskId], references: [id], onDelete: Restrict)
+  homeworkAssignment HomeworkAssignment? @relation(fields: [homeworkAssignmentId], references: [id], onDelete: Restrict)
+
+  @@index([userId, taskId, createdAt])
+  @@index([homeworkAssignmentId, taskId, createdAt])
+}
+
+model CodeTestCase {
+  taskId         String
+  position       Int
+  visibility     TestVisibility @default(PUBLIC)
+  inputData      String         @db.Text
+  expectedOutput String         @db.Text
+  task           Task           @relation(fields: [taskId], references: [id], onDelete: Cascade)
+
+  @@id([taskId, position])
+  @@index([taskId, visibility])
+}
