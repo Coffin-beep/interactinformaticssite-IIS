@@ -24,7 +24,7 @@ python main.py --output /tmp/ege-tasks.json
 python -m unittest discover -s tests -v
 ```
 
-The default output is `scripts/scraper/data/tasks.json`; progress is stored in `scripts/scraper/checkpoints.json`. Both generated files are ignored by this package's `.gitignore`.
+The default output is `scripts/scraper/data/tasks.json`; progress is stored in `scripts/scraper/checkpoints.json`. Checkpoints are ignored. The repository tracks only an eight-record `mock` dataset at the default output path for local UI development; it contains synthetic examples, not copied source content. Do not commit live-scraped records until source terms and redistribution rights have been reviewed.
 
 ## Important source and access rules
 

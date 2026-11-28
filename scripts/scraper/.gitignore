@@ -4,4 +4,3 @@ __pycache__/
 .env
 checkpoints.json
 checkpoints.json.tmp
-data/tasks.json
