@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";
 import SpotlightCard from "@/components/reactbits/spotlight-card";
 import { DifficultyBadge } from "@/components/tasks/difficulty-badge";
+import { TaskStatement } from "@/components/tasks/task-statement";
 import type { PublicTask } from "@/lib/tasks/types";
 
 export function TaskCard({ task }: { task: PublicTask }) {
@@ -41,7 +42,7 @@ export function TaskCard({ task }: { task: PublicTask }) {
         )}
       </div>
 
-      <p className="mt-3 line-clamp-4 flex-1 whitespace-pre-line text-sm leading-6 text-slate-300">{task.condition}</p>
+      <TaskStatement condition={task.condition} preview className="mt-3 max-h-24 flex-1 overflow-hidden text-sm leading-6 text-slate-300" />
 
       <Link
         href={`/tasks/${encodeURIComponent(task.id)}`}

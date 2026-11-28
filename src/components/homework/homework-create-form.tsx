@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, CalendarClock, Check, LoaderCircle, TriangleAlert } from "lucide-react";
 import { Button, buttonClassName } from "@/components/ui/button";
+import { TaskStatement } from "@/components/tasks/task-statement";
 import type { Difficulty } from "@/lib/tasks/types";
 
 interface SelectableTask {
@@ -186,13 +187,13 @@ export function HomeworkCreateForm() {
                     <li key={task.id}>
                       <label className={`flex h-full cursor-pointer items-start gap-3 rounded-2xl border p-4 transition ${checked ? "border-cyan-200/25 bg-cyan-200/[.055]" : "border-white/[.07] bg-white/[.02] hover:border-white/[.14]"}`}>
                         <input type="checkbox" name="taskIds" value={task.id} checked={checked} onChange={() => toggleId(task.id, selectedTaskIds, setSelectedTaskIds)} className="mt-1 size-4 shrink-0 accent-cyan-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300" />
-                        <span className="min-w-0">
+                        <div className="min-w-0 flex-1">
                           <span className="flex flex-wrap items-center gap-2 text-sm font-semibold text-white">
                             Задание {task.taskNumber}<span className="rounded-full border border-white/[.08] px-2 py-0.5 text-[10px] font-medium text-slate-400">{difficultyName(task.difficulty)}</span>
                           </span>
                           {task.topic && <span className="mt-1 block text-xs text-cyan-100">{task.topic}</span>}
-                          <span className="mt-2 line-clamp-3 block whitespace-pre-line text-xs leading-5 text-slate-400">{task.condition}</span>
-                        </span>
+                          <TaskStatement condition={task.condition} preview className="mt-2 max-h-16 overflow-hidden text-xs leading-5 text-slate-400" />
+                        </div>
                       </label>
                     </li>
                   );

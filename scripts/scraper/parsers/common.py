@@ -8,7 +8,7 @@ import re
 from typing import Any
 from urllib.parse import urljoin, urlparse
 
-from bs4 import BeautifulSoup, Tag
+from bs4 import BeautifulSoup, NavigableString, Tag
 
 try:
     from ..config import MAX_RAW_HTML_CHARS, STORE_RAW_HTML
@@ -146,13 +146,67 @@ def extract_condition(text: str) -> str:
     return normalize_whitespace("\n".join(kept))
 
 
+def _cell_alignment(cell: Tag) -> str | None:
+    """Read simple HTML table alignment from an attribute or inline style."""
+    alignment = str(cell.get("align", "")).strip().casefold()
+    if alignment in {"left", "center", "right"}:
+        return alignment
+    style = str(cell.get("style", ""))
+    match = re.search(r"text-align\s*:\s*(left|center|right)", style, re.IGNORECASE)
+    return match.group(1).casefold() if match else None
+
+
+def _html_table_to_markdown(table: Tag) -> str:
+    """Serialize a basic HTML table as pipe-table text for the UI renderer."""
+    rows: list[list[str]] = []
+    source_rows: list[list[Tag]] = []
+    for row in table.find_all("tr"):
+        if row.find_parent("table") is not table:
+            continue
+        cells = row.find_all(["th", "td"], recursive=False)
+        if not cells:
+            continue
+        source_rows.append(cells)
+        values: list[str] = []
+        for cell in cells:
+            value = normalize_whitespace(cell.get_text(" ", strip=True))
+            value = value.replace("\\", "\\\\").replace("|", "\\|")
+            values.append(value)
+        rows.append(values)
+
+    if not rows:
+        return normalize_whitespace(table.get_text("\n", strip=True))
+    column_count = max(len(row) for row in rows)
+    if column_count < 2:
+        return normalize_whitespace(table.get_text("\n", strip=True))
+
+    rows = [row + [""] * (column_count - len(row)) for row in rows]
+    alignment_markers: list[str] = []
+    for column in range(column_count):
+        alignment = _cell_alignment(source_rows[0][column]) if column < len(source_rows[0]) else None
+        alignment_markers.append({"left": ":---", "center": ":---:", "right": "---:"}.get(alignment, "---"))
+
+    def render_row(cells: list[str]) -> str:
+        return "| " + " | ".join(cells) + " |"
+
+    rendered = [render_row(rows[0]), render_row(alignment_markers)]
+    rendered.extend(render_row(row) for row in rows[1:])
+    markdown = "\n".join(rendered)
+    caption = table.find("caption", recursive=False)
+    caption_text = normalize_whitespace(caption.get_text(" ", strip=True)) if caption else ""
+    return f"{caption_text}\n\n{markdown}" if caption_text else markdown
+
+
 def _tag_text(tag: Tag) -> str:
-    """Read visible text from a tag after excluding non-content elements."""
+    """Read visible text and preserve HTML tables in a renderable text format."""
     fragment = BeautifulSoup(str(tag), "html.parser")
     for unwanted in fragment.find_all(
         ["script", "style", "noscript", "svg", "iframe", "nav", "footer", "form"]
     ):
         unwanted.decompose()
+    for table in list(fragment.find_all("table")):
+        if table.parent is not None:
+            table.replace_with(NavigableString(f"\n{_html_table_to_markdown(table)}\n"))
     return normalize_whitespace(fragment.get_text("\n", strip=True))
 
 

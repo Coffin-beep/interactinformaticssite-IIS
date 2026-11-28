@@ -46,4 +46,4 @@ The output follows the snake_case DTO requested by the project. `normalizer.pris
 - `solution_draft` → a `DRAFT` `Solution`; never publish without review
 - `raw_html` → optional audit fragment only, not canonical task content
 
-The Yandex and Polyakov websites can change their markup. Generic extraction selectors and link discovery are included, but site-specific selectors should only be added after reviewing a current page snapshot and verifying that collection is permitted. No bypass logic is included.
+The Yandex and Polyakov websites can change their markup. Generic extraction selectors and same-host link discovery are included, but site-specific selectors should only be added after reviewing a current page snapshot and verifying that collection is permitted. Simple HTML tables are retained as pipe-table text so the app can render them as accessible, horizontally scrollable tables. No bypass logic is included.

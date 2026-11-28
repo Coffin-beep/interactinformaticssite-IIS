@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { ArrowLeft, FileText, Hash, Sparkles } from "lucide-react";
 import { DifficultyBadge } from "@/components/tasks/difficulty-badge";
 import { TaskPracticePanel } from "@/components/tasks/task-practice-panel";
+import { TaskStatement } from "@/components/tasks/task-statement";
 import SpotlightCard from "@/components/reactbits/spotlight-card";
 import { getPublicTaskById, listTasks } from "@/lib/tasks/service";
 
@@ -89,7 +90,7 @@ export default async function TaskDetailPage({ params, searchParams }: TaskRoute
                 <p className="mt-1 text-xs text-slate-500">Внимательно прочитайте вводные данные</p>
               </div>
             </div>
-            <p className="relative z-10 mt-5 whitespace-pre-line text-base leading-8 text-slate-100 sm:text-lg">{task.condition}</p>
+            <TaskStatement condition={task.condition} className="relative z-10 mt-5 text-base leading-8 text-slate-100 sm:text-lg" />
           </SpotlightCard>
 
           <div className="mt-5">
