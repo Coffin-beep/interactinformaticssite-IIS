@@ -97,10 +97,16 @@ export function TaskCatalog({ initialData }: TaskCatalogProps) {
         </div>
       </div>
 
-      {(data.source === "fixture" || data.tasks.some((task) => task.isDemo)) && (
+      {data.source === "fixture" && (
+        <div className="mb-6 flex flex-col gap-2 rounded-2xl border border-cyan-200/15 bg-cyan-200/[.045] p-4 text-sm text-cyan-100/90 sm:flex-row sm:items-start">
+          <BookOpenCheck aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+          <p><strong className="font-semibold text-cyan-100">Авторский каталог.</strong> Задания составлены для этого проекта и предназначены для тренировки; это не официальный банк ЕГЭ.</p>
+        </div>
+      )}
+      {data.source === "database" && data.tasks.some((task) => task.isDemo) && (
         <div className="mb-6 flex flex-col gap-2 rounded-2xl border border-amber-200/15 bg-amber-200/[.045] p-4 text-sm text-amber-100/90 sm:flex-row sm:items-start">
           <TriangleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-          <p><strong className="font-semibold text-amber-100">Демонстрационный набор.</strong> {data.source === "fixture" ? "Сейчас показаны синтетические задания из scraper JSON. Подключите PostgreSQL и запустите seed, чтобы загрузить записи в базу." : "В текущей выдаче есть синтетические задания из scraper JSON; они помечены как «Демо» и не являются официальным банком ЕГЭ."}</p>
+          <p><strong className="font-semibold text-amber-100">Демонстрационный набор.</strong> В текущей выдаче есть синтетические задания из scraper JSON; они помечены как «Демо» и не являются официальным банком ЕГЭ.</p>
         </div>
       )}
 

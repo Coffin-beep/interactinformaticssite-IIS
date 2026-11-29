@@ -14,6 +14,7 @@ import { SoftAurora } from "@/components/reactbits/soft-aurora";
 import { Reveal } from "@/components/motion/reveal";
 import SpotlightCard from "@/components/reactbits/spotlight-card";
 import { DifficultyBadge } from "@/components/tasks/difficulty-badge";
+import { TaskStatement } from "@/components/tasks/task-statement";
 import { buttonClassName } from "@/components/ui/button";
 import { getHomeStats, listTasks } from "@/lib/tasks/service";
 import type { PublicTask } from "@/lib/tasks/types";
@@ -231,13 +232,12 @@ function FeaturedTaskCard({ task }: { task: PublicTask | null }) {
             </span>
             <DifficultyBadge difficulty={task.difficulty} />
             {task.topic && <span className="rounded-full border border-cyan-100/10 bg-cyan-100/[.05] px-3 py-1.5 text-xs font-medium text-cyan-100">{task.topic}</span>}
+            {task.isOriginal && <span className="rounded-full border border-cyan-200/15 bg-cyan-200/[.06] px-2.5 py-1.5 text-[11px] font-semibold text-cyan-100">Авторское</span>}
             {task.isDemo && <span className="rounded-full border border-amber-200/15 bg-amber-200/[.06] px-2.5 py-1.5 text-[11px] font-semibold text-amber-100">Демо</span>}
           </div>
 
           <h2 className="mt-6 text-xs font-bold uppercase tracking-[.17em] text-slate-400">Условие</h2>
-          <p className="mt-3 line-clamp-5 min-h-[7.5rem] whitespace-pre-line text-sm leading-6 text-slate-200 sm:text-base sm:leading-7">
-            {task.condition}
-          </p>
+          <TaskStatement condition={task.condition} preview className="mt-3 max-h-[7.5rem] min-h-[7.5rem] overflow-hidden text-sm leading-6 text-slate-200 sm:text-base sm:leading-7" />
 
           <div className="mt-6 flex flex-col gap-3 border-t border-white/[.08] pt-5 sm:flex-row sm:items-center sm:justify-between">
             <p className="text-xs leading-5 text-slate-400">Попробуйте решить, прежде чем смотреть разбор.</p>

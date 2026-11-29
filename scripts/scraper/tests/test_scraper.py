@@ -79,6 +79,26 @@ class HtmlExtractionTests(unittest.TestCase):
         self.assertIn("переберите", record["solution_draft"] or "")
         self.assertIsNone(record["raw_html"])
 
+    def test_preserves_html_tables_as_aligned_pipe_table_conditions(self) -> None:
+        html = """
+        <html><body>
+          <article class="task" id="task-1">
+            <h2>Задание № 1</h2>
+            <p>Найдите количество дорог по данным таблицы.</p>
+            <table>
+              <thead><tr><th>Пункт</th><th align="center">A</th><th> B </th></tr></thead>
+              <tbody><tr><td>A</td><td>—</td><td>2</td></tr><tr><td>B</td><td>2</td><td>—</td></tr></tbody>
+            </table>
+          </article>
+        </body></html>
+        """
+        records = extract_task_records(html, "test-source", "https://example.test/ege/1")
+        self.assertEqual(len(records), 1)
+        condition = records[0]["condition"]
+        self.assertIn("| Пункт | A | B |", condition)
+        self.assertIn("| --- | :---: | --- |", condition)
+        self.assertIn("| A | — | 2 |", condition)
+
     def test_ignores_page_without_explicit_exam_task_number(self) -> None:
         html = "<html><body><article><h2>Алгоритм</h2><p>Обычный текст.</p></article></body></html>"
         self.assertEqual(extract_task_records(html, "test-source", "https://example.test/"), [])

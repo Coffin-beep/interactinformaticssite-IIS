@@ -22,6 +22,11 @@ export async function POST(request: NextRequest) {
   if (Buffer.byteLength(body.data.password, "utf8") > 72) {
     return NextResponse.json({ error: "Пароль слишком длинный для безопасного хеширования; используйте не более 72 байт." }, { status: 400 });
   }
+  if (!process.env.DATABASE_URL?.trim()) {
+    return NextResponse.json({
+      error: "Регистрация недоступна: PostgreSQL не настроен. Локальный каталог и проверка заданий доступны без аккаунта.",
+    }, { status: 503, headers: { "Cache-Control": "no-store" } });
+  }
 
   try {
     const existing = await prisma.user.findUnique({ where: { email: body.data.email }, select: { id: true } });

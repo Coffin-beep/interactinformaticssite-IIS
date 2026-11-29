@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";
 import SpotlightCard from "@/components/reactbits/spotlight-card";
 import { DifficultyBadge } from "@/components/tasks/difficulty-badge";
+import { TaskStatement } from "@/components/tasks/task-statement";
 import type { PublicTask } from "@/lib/tasks/types";
 
 export function TaskCard({ task }: { task: PublicTask }) {
@@ -27,6 +28,7 @@ export function TaskCard({ task }: { task: PublicTask }) {
         </div>
         <div className="flex flex-col items-end gap-2">
           <DifficultyBadge difficulty={task.difficulty} />
+          {task.isOriginal && <span className="rounded-full border border-cyan-200/20 bg-cyan-200/[.07] px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[.08em] text-cyan-100">Авторское</span>}
           {task.isDemo && <span className="rounded-full border border-amber-200/20 bg-amber-200/[.07] px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[.08em] text-amber-100">Демо</span>}
         </div>
       </div>
@@ -41,7 +43,7 @@ export function TaskCard({ task }: { task: PublicTask }) {
         )}
       </div>
 
-      <p className="mt-3 line-clamp-4 flex-1 whitespace-pre-line text-sm leading-6 text-slate-300">{task.condition}</p>
+      <TaskStatement condition={task.condition} preview className="mt-3 max-h-24 flex-1 overflow-hidden text-sm leading-6 text-slate-300" />
 
       <Link
         href={`/tasks/${encodeURIComponent(task.id)}`}

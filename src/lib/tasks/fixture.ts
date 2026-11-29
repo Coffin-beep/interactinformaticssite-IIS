@@ -1,7 +1,7 @@
-import tasksJson from "../../../scripts/scraper/data/tasks.json";
+import tasksJson from "../../../scripts/scraper/data/authored_tasks.json";
 import type { AnswerFormat, Difficulty, PublicTask } from "@/lib/tasks/types";
 
-interface ScrapedTask {
+interface AuthoredTask {
   source: string;
   external_id: string;
   task_number: number;
@@ -10,10 +10,9 @@ interface ScrapedTask {
   condition: string;
   answer: string | null;
   solution_draft: string | null;
-  parsed_at: string;
 }
 
-const scrapedTasks = tasksJson as ScrapedTask[];
+const authoredTasks = tasksJson as AuthoredTask[];
 
 function answerFormat(answer: string | null, condition: string): AnswerFormat {
   if (/напишите\s+(?:программу|код)|составьте\s+программу/i.test(condition)) return "CODE";
@@ -22,19 +21,22 @@ function answerFormat(answer: string | null, condition: string): AnswerFormat {
   return "TEXT";
 }
 
-export const fixtureTasks: Array<PublicTask & { answer: string | null; solutionDraft: string | null; source: string }> = scrapedTasks.map((task) => ({
-  id: task.external_id,
-  taskNumber: task.task_number,
-  topic: task.topic,
-  topics: task.topic ? [task.topic] : [],
-  difficulty: task.difficulty,
-  condition: task.condition,
-  answerFormat: answerFormat(task.answer, task.condition),
-  isDemo: true,
-  answer: task.answer,
-  solutionDraft: task.solution_draft,
-  source: task.source,
-}));
+export const fixtureTasks: Array<PublicTask & { answer: string | null; solutionDraft: string | null; source: string }> = authoredTasks
+  .filter((task) => task.source === "original")
+  .map((task) => ({
+    id: task.external_id,
+    taskNumber: task.task_number,
+    topic: task.topic,
+    topics: task.topic ? [task.topic] : [],
+    difficulty: task.difficulty,
+    condition: task.condition,
+    answerFormat: answerFormat(task.answer, task.condition),
+    isDemo: false,
+    isOriginal: true,
+    answer: task.answer,
+    solutionDraft: task.solution_draft,
+    source: task.source,
+  }));
 
 export function fixtureTaskById(id: string) {
   return fixtureTasks.find((task) => task.id === id) ?? null;

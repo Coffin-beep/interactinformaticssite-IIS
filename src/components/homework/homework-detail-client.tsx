@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, ArrowRight, CalendarClock, Check, CheckCircle2, Circle, CircleAlert, LoaderCircle, Plus, TriangleAlert } from "lucide-react";
 import { Button, buttonClassName } from "@/components/ui/button";
+import { TaskStatement } from "@/components/tasks/task-statement";
 import type { Difficulty } from "@/lib/tasks/types";
 
 type TaskProgressStatus = "NOT_STARTED" | "IN_PROGRESS" | "COMPLETED" | "INCORRECT";
@@ -357,7 +358,7 @@ export function HomeworkDetailClient({ homeworkId }: { homeworkId: string }) {
                       <span className="rounded-full border border-white/[.08] px-2.5 py-1 text-[10px] text-slate-400">{difficultyName(task.difficulty)}</span>
                       {task.topic && <span className="rounded-full border border-cyan-200/10 bg-cyan-200/[.04] px-2.5 py-1 text-[10px] text-cyan-100">{task.topic}</span>}
                     </div>
-                    <p className="mt-3 whitespace-pre-line text-sm leading-6 text-slate-300">{task.condition}</p>
+                    <TaskStatement condition={task.condition} className="mt-3 text-sm leading-6 text-slate-300" />
                     {studentViewer && <p className="mt-3 inline-flex items-center gap-2 text-xs text-slate-400">{taskStatusIcon(task.status)} {taskStatusLabel(task.status)}{task.attemptCount > 0 ? ` · попыток: ${task.attemptCount}` : ""}</p>}
                   </div>
                   {studentViewer && (

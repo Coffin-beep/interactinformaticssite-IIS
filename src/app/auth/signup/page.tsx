@@ -8,5 +8,5 @@ export const metadata: Metadata = { title: "Регистрация" };
 export default async function SignUpPage() {
   const user = await getAuthenticatedUser();
   if (user) redirect("/dashboard");
-  return <SignUpForm />;
+  return <SignUpForm databaseConfigured={Boolean(process.env.DATABASE_URL?.trim())} />;
 }
