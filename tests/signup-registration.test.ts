@@ -6,6 +6,8 @@ import { test } from "node:test";
 import { NextRequest } from "next/server";
 import { POST } from "@/app/api/auth/signup/route";
 import { authorizeCredentials } from "@/lib/auth";
+import { prisma } from "@/lib/db";
+import { isAuthDatabaseConfigured } from "@/lib/auth/user-store";
 
 test("signup persists a bcrypt account without PostgreSQL and credentials can authenticate it", async () => {
   const previousDatabaseUrl = process.env.DATABASE_URL;
@@ -94,6 +96,51 @@ test("signup persists a bcrypt account without PostgreSQL and credentials can au
       password: "я".repeat(37),
     }), null);
   } finally {
+    if (previousDatabaseUrl === undefined) delete process.env.DATABASE_URL;
+    else process.env.DATABASE_URL = previousDatabaseUrl;
+    if (previousUsersFile === undefined) delete process.env.AUTH_USERS_FILE;
+    else process.env.AUTH_USERS_FILE = previousUsersFile;
+    await rm(temporaryDirectory, { recursive: true, force: true });
+  }
+});
+
+test("signup falls back to local JSON storage when PostgreSQL refuses connections in development", async () => {
+  const previousDatabaseUrl = process.env.DATABASE_URL;
+  const previousUsersFile = process.env.AUTH_USERS_FILE;
+  const temporaryDirectory = await mkdtemp(join(tmpdir(), "ege-auth-fallback-test-"));
+  const usersFile = join(temporaryDirectory, "users.json");
+  const databaseUrl = `postgresql://127.0.0.1:1/local-fallback-${Date.now()}`;
+  const userDelegate = prisma.user as unknown as {
+    findUnique: (...args: unknown[]) => Promise<unknown>;
+  };
+  const previousFindUnique = userDelegate.findUnique;
+
+  process.env.DATABASE_URL = databaseUrl;
+  process.env.AUTH_USERS_FILE = usersFile;
+  userDelegate.findUnique = async () => {
+    throw Object.assign(new Error("connect ECONNREFUSED 127.0.0.1:5432"), { code: "ECONNREFUSED" });
+  };
+
+  try {
+    const response = await POST(new NextRequest("http://localhost/api/auth/signup", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email: "fallback@example.test", password: "abc12345" }),
+    }));
+    assert.equal(response.status, 201);
+    assert.equal(isAuthDatabaseConfigured(), false);
+
+    const authenticatedUser = await authorizeCredentials({
+      email: "fallback@example.test",
+      password: "abc12345",
+    });
+    assert.ok(authenticatedUser);
+    assert.equal(authenticatedUser.email, "fallback@example.test");
+
+    const storedUsers = JSON.parse(await readFile(usersFile, "utf8")) as Array<{ email: string }>;
+    assert.deepEqual(storedUsers.map((user) => user.email), ["fallback@example.test"]);
+  } finally {
+    userDelegate.findUnique = previousFindUnique;
     if (previousDatabaseUrl === undefined) delete process.env.DATABASE_URL;
     else process.env.DATABASE_URL = previousDatabaseUrl;
     if (previousUsersFile === undefined) delete process.env.AUTH_USERS_FILE;

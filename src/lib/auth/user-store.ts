@@ -43,8 +43,80 @@ export class AuthUserAlreadyExistsError extends Error {
   }
 }
 
+const databaseConnectionErrorCodes = new Set([
+  "ECONNREFUSED",
+  "ECONNRESET",
+  "ECONNABORTED",
+  "ETIMEDOUT",
+  "EHOSTUNREACH",
+  "ENETUNREACH",
+  "EHOSTDOWN",
+  "ENOTFOUND",
+  "EAI_AGAIN",
+  "P1001",
+  "P1002",
+  "P1017",
+]);
+
+let localFallbackDatabaseUrl: string | null = null;
+
+function getDatabaseUrl(): string | null {
+  return process.env.DATABASE_URL?.trim() || null;
+}
+
 export function isAuthDatabaseConfigured(): boolean {
-  return Boolean(process.env.DATABASE_URL?.trim());
+  const databaseUrl = getDatabaseUrl();
+  return Boolean(databaseUrl && databaseUrl !== localFallbackDatabaseUrl);
+}
+
+function findDatabaseConnectionErrorCode(error: unknown, seen = new Set<object>()): string | null {
+  if (!error || typeof error !== "object" || seen.has(error)) return null;
+  seen.add(error);
+
+  const candidate = error as {
+    code?: unknown;
+    message?: unknown;
+    cause?: unknown;
+    errors?: unknown;
+    originalError?: unknown;
+  };
+  if (typeof candidate.code === "string" && databaseConnectionErrorCodes.has(candidate.code)) {
+    return candidate.code;
+  }
+  if (typeof candidate.message === "string") {
+    const match = candidate.message.match(/\b(?:ECONNREFUSED|ECONNRESET|ECONNABORTED|ETIMEDOUT|EHOSTUNREACH|ENETUNREACH|EHOSTDOWN|ENOTFOUND|EAI_AGAIN|P1001|P1002|P1017)\b/);
+    if (match) return match[0];
+  }
+
+  const nestedErrors = [
+    candidate.cause,
+    candidate.originalError,
+    ...(Array.isArray(candidate.errors) ? candidate.errors : []),
+  ];
+  for (const nestedError of nestedErrors) {
+    const code = findDatabaseConnectionErrorCode(nestedError, seen);
+    if (code) return code;
+  }
+  return null;
+}
+
+async function withAuthStorageFallback<T>(
+  databaseOperation: () => Promise<T>,
+  localOperation: () => Promise<T>,
+): Promise<T> {
+  const databaseUrl = getDatabaseUrl();
+  if (!databaseUrl || databaseUrl === localFallbackDatabaseUrl) return localOperation();
+
+  try {
+    return await databaseOperation();
+  } catch (error) {
+    const connectionErrorCode = findDatabaseConnectionErrorCode(error);
+    if (process.env.NODE_ENV === "production" || !connectionErrorCode) throw error;
+
+    localFallbackDatabaseUrl = databaseUrl;
+    console.warn(`Authentication database is unreachable (${connectionErrorCode}); using the local JSON store for this development process.`);
+    return localOperation();
+  }
 }
 
 function normalizeEmail(email: string): string {
@@ -133,64 +205,67 @@ function toAuthUser(user: StoredUser): AuthUserRecord {
 
 export async function findAuthUserByEmail(email: string): Promise<AuthUserWithPassword | null> {
   const normalizedEmail = normalizeEmail(email);
-  if (isAuthDatabaseConfigured()) {
-    return prisma.user.findUnique({
+  return withAuthStorageFallback(
+    () => prisma.user.findUnique({
       where: { email: normalizedEmail },
       select: { id: true, name: true, email: true, image: true, role: true, passwordHash: true },
-    });
-  }
-
-  const user = (await readLocalUsers()).find((record) => normalizeEmail(record.email) === normalizedEmail);
-  return user ? { ...toAuthUser(user), passwordHash: user.passwordHash } : null;
+    }),
+    async () => {
+      const user = (await readLocalUsers()).find((record) => normalizeEmail(record.email) === normalizedEmail);
+      return user ? { ...toAuthUser(user), passwordHash: user.passwordHash } : null;
+    },
+  );
 }
 
 export async function findAuthUserById(id: string): Promise<AuthUserRecord | null> {
-  if (isAuthDatabaseConfigured()) {
-    return prisma.user.findUnique({
+  return withAuthStorageFallback(
+    () => prisma.user.findUnique({
       where: { id },
       select: { id: true, name: true, email: true, image: true, role: true },
-    });
-  }
-
-  const user = (await readLocalUsers()).find((record) => record.id === id);
-  return user ? toAuthUser(user) : null;
+    }),
+    async () => {
+      const user = (await readLocalUsers()).find((record) => record.id === id);
+      return user ? toAuthUser(user) : null;
+    },
+  );
 }
 
 export async function createAuthUser(input: NewAuthUser): Promise<AuthUserRecord> {
   const email = normalizeEmail(input.email);
-  if (isAuthDatabaseConfigured()) {
-    try {
-      return await prisma.user.create({
-        data: {
-          name: input.name,
-          email,
-          passwordHash: input.passwordHash,
-        },
-        select: { id: true, name: true, email: true, image: true, role: true },
-      });
-    } catch (error) {
-      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+  return withAuthStorageFallback(
+    async () => {
+      try {
+        return await prisma.user.create({
+          data: {
+            name: input.name,
+            email,
+            passwordHash: input.passwordHash,
+          },
+          select: { id: true, name: true, email: true, image: true, role: true },
+        });
+      } catch (error) {
+        if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+          throw new AuthUserAlreadyExistsError();
+        }
+        throw error;
+      }
+    },
+    () => serializeLocalWrite(async () => {
+      const users = await readLocalUsers();
+      if (users.some((user) => normalizeEmail(user.email) === email)) {
         throw new AuthUserAlreadyExistsError();
       }
-      throw error;
-    }
-  }
 
-  return serializeLocalWrite(async () => {
-    const users = await readLocalUsers();
-    if (users.some((user) => normalizeEmail(user.email) === email)) {
-      throw new AuthUserAlreadyExistsError();
-    }
-
-    const user: StoredUser = {
-      id: randomUUID(),
-      name: input.name,
-      email,
-      passwordHash: input.passwordHash,
-      role: "STUDENT",
-      createdAt: new Date().toISOString(),
-    };
-    await writeLocalUsers([...users, user]);
-    return toAuthUser(user);
-  });
+      const user: StoredUser = {
+        id: randomUUID(),
+        name: input.name,
+        email,
+        passwordHash: input.passwordHash,
+        role: "STUDENT",
+        createdAt: new Date().toISOString(),
+      };
+      await writeLocalUsers([...users, user]);
+      return toAuthUser(user);
+    }),
+  );
 }
