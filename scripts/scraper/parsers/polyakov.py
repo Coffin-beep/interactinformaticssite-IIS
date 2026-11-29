@@ -57,8 +57,12 @@ class PolyakovParser:
 
         try:
             index_response = make_request(self.base_url)
-        except requests.RequestException as exc:
-            logger.exception("Could not fetch Polyakov index %s: %s", self.base_url, exc)
+        except (requests.RequestException, ValueError, RuntimeError) as exc:
+            logger.warning(
+                "Could not fetch Polyakov index %s; returning no new records so the runner can retain its cache: %s",
+                self.base_url,
+                exc,
+            )
             return []
 
         final_index_host = (urlparse(index_response.url).hostname or "").casefold()
@@ -74,17 +78,25 @@ class PolyakovParser:
             return []
 
         index_html = index_response.text
-        records: list[dict[str, Any]] = extract_task_records(
-            index_html,
-            source=self.source_key,
-            page_url=index_response.url,
-        )
+        try:
+            records: list[dict[str, Any]] = extract_task_records(
+                index_html,
+                source=self.source_key,
+                page_url=index_response.url,
+            )
+        except Exception as exc:
+            logger.warning("Polyakov index markup could not be parsed; trying linked pages and preserving the cache: %s", exc)
+            records = []
 
-        links = discover_same_host_task_links(
-            index_html,
-            index_response.url,
-            limit=MAX_DETAIL_PAGES,
-        )
+        try:
+            links = discover_same_host_task_links(
+                index_html,
+                index_response.url,
+                limit=MAX_DETAIL_PAGES,
+            )
+        except Exception as exc:
+            logger.warning("Could not discover Polyakov detail links; retaining parsed index records: %s", exc)
+            links = []
         logger.info("Polyakov index contains %d candidate detail link(s)", len(links))
 
         for page_url in links:
@@ -111,13 +123,16 @@ class PolyakovParser:
                 logger.warning("Redirected detail path is disallowed by robots.txt: %s", response.url)
                 continue
 
-            records.extend(
-                extract_task_records(
-                    response.text,
-                    source=self.source_key,
-                    page_url=response.url,
+            try:
+                records.extend(
+                    extract_task_records(
+                        response.text,
+                        source=self.source_key,
+                        page_url=response.url,
+                    )
                 )
-            )
+            except Exception as exc:
+                logger.warning("Polyakov detail page markup changed; skipping %s and keeping other records: %s", response.url, exc)
 
         deduplicated = self._deduplicate(records)
         logger.info("Polyakov parser produced %d unique task block(s)", len(deduplicated))
@@ -135,8 +150,16 @@ class PolyakovParser:
             condition = str(record.get("condition", "")).strip().casefold()
             if not condition:
                 continue
+            try:
+                task_number = int(record.get("task_number", 0))
+            except (TypeError, ValueError):
+                logger.warning("Skipping Polyakov record without a valid task number")
+                continue
+            if not 1 <= task_number <= 27:
+                logger.warning("Skipping Polyakov record with out-of-range task number %s", task_number)
+                continue
             fingerprint = hashlib.sha256(condition.encode("utf-8")).hexdigest()
-            key = (int(record.get("task_number", 0)), fingerprint)
+            key = (task_number, fingerprint)
             existing = chosen.get(key)
             if existing is None:
                 chosen[key] = record

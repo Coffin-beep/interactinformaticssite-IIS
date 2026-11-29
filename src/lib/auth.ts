@@ -4,17 +4,19 @@ import { getServerSession, type NextAuthOptions } from "next-auth";
 import CredentialsProvider from "next-auth/providers/credentials";
 import { z } from "zod";
 import { findAuthUserByEmail, findAuthUserById } from "@/lib/auth/user-store";
+import { BCRYPT_MAX_PASSWORD_BYTES, isWithinBcryptPasswordLimit } from "@/lib/auth/password-policy";
 
 // NextAuth includes csrfToken, callbackUrl, and json in the credentials callback body.
 // Zod strips those protocol fields while validating only the credentials we use.
 const credentialsSchema = z.object({
   email: z.string().trim().email().max(254),
-  password: z.string().min(1).max(72),
+  password: z.string().min(1).max(BCRYPT_MAX_PASSWORD_BYTES),
 });
 
 export async function authorizeCredentials(credentials: unknown) {
   const parsed = credentialsSchema.safeParse(credentials);
-  if (!parsed.success || Buffer.byteLength(parsed.data.password, "utf8") > 72) return null;
+  if (!parsed.success) return null;
+  if (!isWithinBcryptPasswordLimit(parsed.data.password)) return null;
 
   const email = parsed.data.email.toLocaleLowerCase("en-US");
   const user = await findAuthUserByEmail(email);
@@ -41,7 +43,7 @@ const csrfCookiePrefix = useSecureAuthCookies ? "__Host-" : "";
 const partitionedCookieOptions = useSecureAuthCookies ? { partitioned: true } : {};
 
 export const authOptions: NextAuthOptions = {
-  secret: process.env.NEXTAUTH_SECRET,
+  secret: process.env.NEXTAUTH_SECRET?.trim() || undefined,
   session: { strategy: "jwt", maxAge: 30 * 24 * 60 * 60 },
   cookies: {
     sessionToken: {

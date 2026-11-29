@@ -7,6 +7,7 @@ import { ArrowRight, LoaderCircle, LockKeyhole, TriangleAlert } from "lucide-rea
 import { Button } from "@/components/ui/button";
 import { EmbeddedAuthPrompt } from "@/components/auth/embedded-auth-prompt";
 import { useAuthWindowMode } from "@/components/auth/use-auth-window-mode";
+import { BCRYPT_MAX_PASSWORD_BYTES, isWithinBcryptPasswordLimit } from "@/lib/auth/password-policy";
 
 export function SignInForm({ callbackUrl = "/dashboard", registered = false }: { callbackUrl?: string; registered?: boolean }) {
   const { mode: windowMode, currentPath } = useAuthWindowMode("/auth/signin");
@@ -18,6 +19,10 @@ export function SignInForm({ callbackUrl = "/dashboard", registered = false }: {
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (pending) return;
+    if (!isWithinBcryptPasswordLimit(password)) {
+      setError(`Пароль превышает ограничение bcrypt: не более ${BCRYPT_MAX_PASSWORD_BYTES} байт в UTF-8.`);
+      return;
+    }
     setPending(true);
     setError(null);
     try {
@@ -71,7 +76,8 @@ export function SignInForm({ callbackUrl = "/dashboard", registered = false }: {
             </div>
             <div>
               <label htmlFor="signin-password" className="mb-2 block text-sm font-medium text-slate-200">Пароль</label>
-              <input id="signin-password" name="password" type="password" value={password} onChange={(event) => setPassword(event.target.value)} autoComplete="current-password" required maxLength={72} className="min-h-12 w-full rounded-xl border border-white/[.12] bg-ink px-4 text-sm text-white placeholder:text-slate-500" />
+              <input id="signin-password" name="password" type="password" value={password} onChange={(event) => setPassword(event.target.value)} autoComplete="current-password" required maxLength={BCRYPT_MAX_PASSWORD_BYTES} aria-describedby="signin-password-hint" className="min-h-12 w-full rounded-xl border border-white/[.12] bg-ink px-4 text-sm text-white placeholder:text-slate-500" />
+              <p id="signin-password-hint" className="mt-2 text-xs text-slate-500">Ограничение bcrypt: {BCRYPT_MAX_PASSWORD_BYTES} байт в UTF-8.</p>
             </div>
 
             {error && <p role="alert" className="flex items-start gap-2 rounded-xl border border-rose-200/15 bg-rose-200/[.04] p-3 text-sm text-rose-100"><TriangleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />{error}</p>}

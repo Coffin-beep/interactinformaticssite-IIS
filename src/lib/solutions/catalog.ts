@@ -18,6 +18,7 @@ const OriginalTaskSchema = z.object({
   difficulty: z.enum(["easy", "medium", "hard"]),
   condition: z.string().trim().min(1).max(4_000),
   answer: z.string().trim().min(1).max(5_000),
+  created_at: z.string().datetime().optional(),
 }).passthrough();
 
 export type MockTaskCatalogEntry = z.infer<typeof ScraperTaskSchema>;

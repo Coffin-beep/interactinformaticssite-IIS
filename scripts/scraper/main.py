@@ -209,7 +209,7 @@ def _run(args: argparse.Namespace) -> int:
             raw_tasks = parser.fetch_tasks()
         except Exception as exc:
             parser_errors += 1
-            logger.exception("Unhandled failure in %s parser: %s", source_name, exc)
+            logger.warning("Unhandled failure in %s parser; continuing and retaining its cache: %s", source_name, exc, exc_info=True)
             continue
 
         if not raw_tasks:
@@ -221,23 +221,43 @@ def _run(args: argparse.Namespace) -> int:
             logger.info("No records after checkpoint for %s", source_name)
             continue
 
-        normalized = normalizer.normalize(pending_raw, source=source_name)
+        try:
+            normalized = normalizer.normalize(pending_raw, source=source_name)
+        except Exception as exc:
+            parser_errors += 1
+            logger.warning("Could not normalize records from %s; keeping the existing cache: %s", source_name, exc, exc_info=True)
+            continue
         if not normalized:
-            logger.warning("All returned records from %s failed validation", source_name)
+            logger.warning("All returned records from %s failed validation; keeping the existing cache", source_name)
             continue
 
+        merged = _merge_tasks(existing, normalized)
+        try:
+            # Persist each successful source before fetching the next one. If a
+            # later parser is blocked or interrupted, this partial progress stays safe.
+            _write_tasks_atomic(args.output, merged)
+        except OSError as exc:
+            parser_errors += 1
+            logger.warning("Could not persist records from %s; leaving its checkpoint unchanged: %s", source_name, exc, exc_info=True)
+            continue
+
+        existing = merged
         total_new.extend(normalized)
-        existing = _merge_tasks(existing, normalized)
         last_id = normalized[-1].get("external_id")
         if last_id:
-            save_checkpoint(source_name, str(last_id))
+            try:
+                save_checkpoint(source_name, str(last_id))
+            except OSError as exc:
+                logger.warning(
+                    "Records from %s were saved, but its checkpoint could not be written; the next run may repeat them: %s",
+                    source_name,
+                    exc,
+                )
         logger.info("Accepted %d new record(s) from %s", len(normalized), source_name)
 
-    if total_new:
-        _write_tasks_atomic(args.output, existing)
-    elif not existing:
+    if not existing:
         existing = _write_mock_output(args.output, normalizer)
-    else:
+    elif not total_new:
         # Do not replace a good cache with mock content just because the source
         # is temporarily unavailable or its markup has changed.
         logger.warning("No new records; retaining %d cached record(s) in %s", len(existing), args.output)
