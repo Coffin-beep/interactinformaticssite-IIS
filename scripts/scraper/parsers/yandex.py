@@ -115,10 +115,14 @@ class YandexParser:
         try:
             html = self._fetch_html_with_retry()
         except (PlaywrightError, TransientNavigationError, PermanentNavigationError) as exc:
-            logger.exception("Could not render Yandex EGE page %s: %s", self.base_url, exc)
+            logger.warning(
+                "Could not render Yandex EGE page %s; returning no new records so the runner can retain its cache: %s",
+                self.base_url,
+                exc,
+            )
             return []
         except Exception as exc:  # Keep one source failure from stopping the other.
-            logger.exception("Unexpected Yandex parser failure: %s", exc)
+            logger.warning("Unexpected Yandex parser failure; the runner will retain its cache: %s", exc, exc_info=True)
             return []
 
         if not html:
@@ -145,6 +149,7 @@ class YandexParser:
                 context = browser.new_context(
                     user_agent=SCRAPER_USER_AGENT,
                     locale="ru-RU",
+                    extra_http_headers={"Accept-Language": "ru-RU,ru;q=0.9,en;q=0.8"},
                     java_script_enabled=True,
                     accept_downloads=False,
                 )

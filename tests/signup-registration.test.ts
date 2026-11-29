@@ -23,10 +23,28 @@ test("signup persists a bcrypt account without PostgreSQL and credentials can au
       body: JSON.stringify({ email, password }),
     }));
 
+    const invalidEmailResponse = await signup("not-an-email");
+    assert.equal(invalidEmailResponse.status, 400);
+    const invalidEmailPayload = await invalidEmailResponse.json() as { error?: string };
+    assert.match(invalidEmailPayload.error ?? "", /корректный email/);
+
     const tooShortResponse = await signup("too-short@example.test", "1234567");
     assert.equal(tooShortResponse.status, 400);
     const tooShortPayload = await tooShortResponse.json() as { error?: string };
     assert.match(tooShortPayload.error ?? "", /не менее 8 символов/);
+
+    const tooFewUnicodeCharacters = await signup("unicode-short@example.test", "😀".repeat(4));
+    assert.equal(tooFewUnicodeCharacters.status, 400);
+    const tooFewUnicodePayload = await tooFewUnicodeCharacters.json() as { error?: string };
+    assert.match(tooFewUnicodePayload.error ?? "", /не менее 8 символов/);
+
+    const tooLongUtf8Response = await signup("too-long@example.test", "я".repeat(37));
+    assert.equal(tooLongUtf8Response.status, 400);
+    const tooLongUtf8Payload = await tooLongUtf8Response.json() as { error?: string };
+    assert.match(tooLongUtf8Payload.error ?? "", /72 байт/);
+
+    const exactly72BytesResponse = await signup("byte-limit@example.test", "я".repeat(36));
+    assert.equal(exactly72BytesResponse.status, 201);
 
     const responses = await Promise.all([
       signup("student@example.test"),
@@ -50,10 +68,12 @@ test("signup persists a bcrypt account without PostgreSQL and credentials can au
       passwordHash: string;
       role: string;
     }>;
-    assert.equal(storedUsers.length, 1);
-    assert.equal(storedUsers[0].email, "student@example.test");
-    assert.match(storedUsers[0].passwordHash, /^\$2[aby]\$/);
-    assert.equal(storedUsers[0].role, "STUDENT");
+    assert.equal(storedUsers.length, 2);
+    const storedStudent = storedUsers.find((user) => user.email === "student@example.test");
+    assert.ok(storedStudent);
+    assert.match(storedStudent.passwordHash, /^\$2[aby]\$/);
+    assert.equal(storedStudent.role, "STUDENT");
+    assert.ok(storedUsers.every((user) => /^\$2[aby]\$/.test(user.passwordHash)));
     assert.equal((await stat(usersFile)).mode & 0o777, 0o600);
 
     const authenticatedUser = await authorizeCredentials({
@@ -68,6 +88,10 @@ test("signup persists a bcrypt account without PostgreSQL and credentials can au
     assert.equal(await authorizeCredentials({
       email: "student@example.test",
       password: "incorrect-password",
+    }), null);
+    assert.equal(await authorizeCredentials({
+      email: "student@example.test",
+      password: "я".repeat(37),
     }), null);
   } finally {
     if (previousDatabaseUrl === undefined) delete process.env.DATABASE_URL;

@@ -13,7 +13,7 @@ import {
 } from "@prisma/client";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { Pool } from "pg";
-import { readMockTaskCatalog } from "../src/lib/solutions/catalog";
+import { readOriginalTaskCatalog } from "../src/lib/solutions/catalog";
 import { SolutionsFileSchema, type SolutionsFile } from "../src/lib/solutions/schema";
 
 const pool = new Pool({ connectionString: process.env.DATABASE_URL });
@@ -27,23 +27,13 @@ interface SeedTask {
   difficulty: "easy" | "medium" | "hard";
   condition: string;
   answer: string | null;
-  solution_draft: string | null;
-  raw_html?: string | null;
   parsed_at?: string;
 }
 
 const SOURCE_META: Record<string, { displayName: string; baseUrl: string }> = {
-  mock: {
-    displayName: "Демонстрационные задания",
-    baseUrl: "https://example.invalid/mock",
-  },
-  kpolyakov: {
-    displayName: "Сайт К. Ю. Полякова",
-    baseUrl: "https://kpolyakov.spb.ru/school/ege.htm",
-  },
-  yandex_ege: {
-    displayName: "Яндекс ЕГЭ",
-    baseUrl: "https://education.yandex.ru/ege/",
+  original: {
+    displayName: "Авторский тренировочный каталог",
+    baseUrl: "https://example.invalid/original",
   },
 };
 
@@ -100,43 +90,29 @@ function stableJson(value: unknown): string {
 }
 
 async function readTasks(): Promise<SeedTask[]> {
-  const filePath = path.resolve(process.cwd(), "scripts/scraper/data/tasks.json");
-  const raw = await readFile(filePath, "utf8");
-  const records: unknown = JSON.parse(raw);
-  if (!Array.isArray(records)) throw new Error("tasks.json must contain a JSON array");
+  const records = await readOriginalTaskCatalog();
+  const taskNumbers = records.map(({ task_number }) => task_number).sort((left, right) => left - right);
+  if (
+    records.length !== 27 ||
+    taskNumbers.some((number, index) => number !== index + 1)
+  ) {
+    throw new Error("The authored task catalog must contain one task for each number from 1 to 27.");
+  }
 
-  return records.map((record, index) => {
-    if (!record || typeof record !== "object") {
-      throw new Error(`tasks.json record ${index} is not an object`);
-    }
-    const candidate = record as Partial<SeedTask>;
-    if (
-      typeof candidate.source !== "string" ||
-      typeof candidate.external_id !== "string" ||
-      typeof candidate.task_number !== "number" ||
-      typeof candidate.condition !== "string" ||
-      candidate.task_number < 1 ||
-      candidate.task_number > 27
-    ) {
-      throw new Error(`tasks.json record ${index} is missing required fields or has an invalid task_number`);
-    }
-    return {
-      source: candidate.source,
-      external_id: candidate.external_id,
-      task_number: candidate.task_number,
-      topic: typeof candidate.topic === "string" ? candidate.topic : null,
-      difficulty: candidate.difficulty === "easy" || candidate.difficulty === "hard" ? candidate.difficulty : "medium",
-      condition: candidate.condition,
-      answer: typeof candidate.answer === "string" ? candidate.answer : null,
-      solution_draft: typeof candidate.solution_draft === "string" ? candidate.solution_draft : null,
-      raw_html: typeof candidate.raw_html === "string" ? candidate.raw_html : null,
-      parsed_at: typeof candidate.parsed_at === "string" ? candidate.parsed_at : undefined,
-    };
-  });
+  return records.map((record) => ({
+    source: record.source,
+    external_id: record.external_id,
+    task_number: record.task_number,
+    topic: record.topic,
+    difficulty: record.difficulty,
+    condition: record.condition,
+    answer: record.answer,
+    parsed_at: record.created_at,
+  }));
 }
 
-async function readDetailedSolutions(): Promise<SolutionsFile> {
-  const filePath = path.resolve(process.cwd(), "data", "mock_solutions.json");
+async function readDetailedSolutions(taskIds: string[]): Promise<SolutionsFile> {
+  const filePath = path.resolve(process.cwd(), "data", "solutions.json");
   let input: unknown;
   try {
     input = JSON.parse(await readFile(filePath, "utf8"));
@@ -149,28 +125,24 @@ async function readDetailedSolutions(): Promise<SolutionsFile> {
     const issues = parsed.error.issues
       .map((issue) => `${issue.path.join(".") || "solutions"}: ${issue.message}`)
       .join("; ");
-    throw new Error(`mock_solutions.json validation failed: ${issues}`);
+    throw new Error(`data/solutions.json validation failed: ${issues}`);
   }
 
-  const mockTasks = await readMockTaskCatalog();
-  const mockTaskNumbers = mockTasks.map(({ task_number }) => task_number).sort((left, right) => left - right);
-  const solutionTaskNumbers = Object.keys(parsed.data)
-    .map((key) => Number(key.slice("task_".length)))
-    .sort((left, right) => left - right);
+  const expectedIds = [...taskIds].sort();
+  const receivedIds = Object.keys(parsed.data).sort();
   if (
-    mockTaskNumbers.length !== 27 ||
-    mockTaskNumbers.some((number, index) => number !== index + 1) ||
-    solutionTaskNumbers.length !== mockTaskNumbers.length ||
-    solutionTaskNumbers.some((number, index) => number !== mockTaskNumbers[index])
+    expectedIds.length !== receivedIds.length ||
+    expectedIds.some((taskId, index) => taskId !== receivedIds[index])
   ) {
-    throw new Error("solutions.json must contain one structured solution for each of the 27 mock tasks (task numbers 1–27).");
+    throw new Error("data/solutions.json must contain exactly one schema-valid solution for each authored task.");
   }
 
   return parsed.data;
 }
 
 async function main(): Promise<void> {
-  const [records, solutions] = await Promise.all([readTasks(), readDetailedSolutions()]);
+  const records = await readTasks();
+  const solutions = await readDetailedSolutions(records.map(({ external_id }) => external_id));
   let createdCount = 0;
   let updatedCount = 0;
 
@@ -179,7 +151,6 @@ async function main(): Promise<void> {
       const sourceKey = record.source.trim().toLocaleLowerCase("ru-RU") || "unknown";
       const meta = SOURCE_META[sourceKey];
       if (!meta) throw new Error(`Unknown source key "${sourceKey}"; review it and add source metadata before importing.`);
-      const isMock = sourceKey === "mock";
       const source = await tx.source.upsert({
         where: { key: sourceKey },
         update: { displayName: meta.displayName, baseUrl: meta.baseUrl },
@@ -208,25 +179,15 @@ async function main(): Promise<void> {
         .digest("hex");
       const sourceRecord = await tx.taskSource.findUnique({
         where: { sourceId_canonicalUrl: { sourceId: source.id, canonicalUrl } },
-        select: {
-          taskId: true,
-          contentHash: true,
-          task: { select: { status: true } },
-        },
+        select: { taskId: true },
       });
-      const contentChanged = !sourceRecord || sourceRecord.contentHash !== contentHash;
-      const taskStatus = isMock
-        ? TaskPublicationStatus.PUBLISHED
-        : sourceRecord && !contentChanged
-          ? sourceRecord.task.status
-          : TaskPublicationStatus.DRAFT;
       const taskData = {
         taskTypeId: taskType.id,
         statement: record.condition,
         expectedAnswer: record.answer,
         answerFormat: toAnswerFormat(record.answer, record.condition),
         difficulty: toDifficulty(record.difficulty),
-        status: taskStatus,
+        status: TaskPublicationStatus.PUBLISHED,
       };
       const task = sourceRecord
         ? await tx.task.update({ where: { id: sourceRecord.taskId }, data: taskData })
@@ -250,14 +211,14 @@ async function main(): Promise<void> {
         update: {
           taskId: task.id,
           externalId: record.external_id,
-          officialAnswer: record.answer,
-          rightsStatus: isMock ? RightsStatus.PERMISSION_GRANTED : RightsStatus.UNKNOWN,
+          officialAnswer: null,
+          rightsStatus: RightsStatus.PERMISSION_GRANTED,
           contentHash,
           adapterMetadata: {
             sourceKey,
             topic: record.topic,
             difficulty: record.difficulty,
-            rawHtmlIncluded: Boolean(record.raw_html),
+            rawHtmlIncluded: false,
           } satisfies Prisma.InputJsonObject,
           fetchedAt: timestamp,
         },
@@ -266,77 +227,54 @@ async function main(): Promise<void> {
           sourceId: source.id,
           canonicalUrl,
           externalId: record.external_id,
-          officialAnswer: record.answer,
-          rightsStatus: isMock ? RightsStatus.PERMISSION_GRANTED : RightsStatus.UNKNOWN,
+          officialAnswer: null,
+          rightsStatus: RightsStatus.PERMISSION_GRANTED,
           contentHash,
           adapterMetadata: {
             sourceKey,
             topic: record.topic,
             difficulty: record.difficulty,
-            rawHtmlIncluded: Boolean(record.raw_html),
+            rawHtmlIncluded: false,
           } satisfies Prisma.InputJsonObject,
           fetchedAt: timestamp,
         },
       });
 
-      const detailedSolution = isMock ? solutions[`task_${record.task_number}`] : undefined;
-      if (isMock && !detailedSolution) {
-        throw new Error(`No detailed solution found for mock task ${record.task_number}.`);
+      const detailedSolution = solutions[record.external_id];
+      if (!detailedSolution) {
+        throw new Error(`No detailed solution found for authored task ${record.external_id}.`);
       }
 
-      const steps: Prisma.InputJsonValue | null = detailedSolution
-        ? {
-            taskId: detailedSolution.taskId,
-            analysis: detailedSolution.analysis,
-            key_idea: detailedSolution.key_idea,
-            step_by_step: detailedSolution.step_by_step,
-            code_example: detailedSolution.code_example,
-            answer_explanation: detailedSolution.answer_explanation,
-          } satisfies Prisma.InputJsonObject
-        : record.solution_draft?.trim()
-          ? [
-              {
-                step: 1,
-                title: "Разбор",
-                explanation: record.solution_draft.trim(),
-              },
-            ] satisfies Prisma.InputJsonValue
-          : null;
+      const steps: Prisma.InputJsonValue = {
+        taskId: detailedSolution.taskId,
+        analysis: detailedSolution.analysis,
+        key_idea: detailedSolution.key_idea,
+        step_by_step: detailedSolution.step_by_step,
+        code_example: detailedSolution.code_example,
+        answer_explanation: detailedSolution.answer_explanation,
+      } satisfies Prisma.InputJsonObject;
 
-      if (steps) {
-        const solutionKey = { taskId: task.id, version: 1 };
-        const existingSolution = await tx.solution.findUnique({
-          where: { taskId_version: solutionKey },
-          select: { status: true, steps: true, publishedAt: true, origin: true },
-        });
-        const preserveEditorial = !isMock && existingSolution?.origin === SolutionOrigin.EDITORIAL;
-        if (!preserveEditorial) {
-          const solutionStatus = isMock
-            ? SolutionStatus.PUBLISHED
-            : existingSolution && !contentChanged && stableJson(existingSolution.steps) === stableJson(steps)
-              ? existingSolution.status
-              : SolutionStatus.DRAFT;
-          const publishedAt = solutionStatus === SolutionStatus.PUBLISHED
-            ? existingSolution?.publishedAt ?? new Date()
-            : null;
-          await tx.solution.upsert({
-            where: { taskId_version: solutionKey },
-            update: {
-              origin: isMock ? SolutionOrigin.EDITORIAL : SolutionOrigin.IMPORTED,
-              status: solutionStatus,
-              steps,
-              publishedAt,
-            },
-            create: {
-              ...solutionKey,
-              origin: isMock ? SolutionOrigin.EDITORIAL : SolutionOrigin.IMPORTED,
-              status: solutionStatus,
-              steps,
-              publishedAt,
-            },
-          });
-        }
-      }
+      const solutionKey = { taskId: task.id, version: 1 };
+      const existingSolution = await tx.solution.findUnique({
+        where: { taskId_version: solutionKey },
+        select: { publishedAt: true },
+      });
+      await tx.solution.upsert({
+        where: { taskId_version: solutionKey },
+        update: {
+          origin: SolutionOrigin.EDITORIAL,
+          status: SolutionStatus.PUBLISHED,
+          steps,
+          publishedAt: existingSolution?.publishedAt ?? new Date(),
+        },
+        create: {
+          ...solutionKey,
+          origin: SolutionOrigin.EDITORIAL,
+          status: SolutionStatus.PUBLISHED,
+          steps,
+          publishedAt: new Date(),
+        },
+      });
 
       return sourceRecord ? "updated" as const : "created" as const;
     });

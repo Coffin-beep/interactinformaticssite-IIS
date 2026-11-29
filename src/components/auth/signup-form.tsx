@@ -8,6 +8,7 @@ import SpotlightCard from "@/components/reactbits/spotlight-card";
 import { Button } from "@/components/ui/button";
 import { EmbeddedAuthPrompt } from "@/components/auth/embedded-auth-prompt";
 import { useAuthWindowMode } from "@/components/auth/use-auth-window-mode";
+import { BCRYPT_MAX_PASSWORD_BYTES, isWithinBcryptPasswordLimit, PASSWORD_MIN_CHARACTERS } from "@/lib/auth/password-policy";
 
 interface SignUpFormProps {
   storageMode: "database" | "local-json";
@@ -32,8 +33,12 @@ export function SignUpForm({ storageMode }: SignUpFormProps) {
       setError("Пароли не совпадают.");
       return;
     }
-    if (new TextEncoder().encode(password).length > 72) {
-      setError("Пароль должен занимать не более 72 байт.");
+    if (Array.from(password).length < PASSWORD_MIN_CHARACTERS) {
+      setError(`Пароль должен содержать не менее ${PASSWORD_MIN_CHARACTERS} символов.`);
+      return;
+    }
+    if (!isWithinBcryptPasswordLimit(password)) {
+      setError(`Пароль должен занимать не более ${BCRYPT_MAX_PASSWORD_BYTES} байт в UTF-8.`);
       return;
     }
 
@@ -118,8 +123,8 @@ export function SignUpForm({ storageMode }: SignUpFormProps) {
             </div>
             <div>
               <label htmlFor="signup-password" className="mb-2 block text-sm font-medium text-slate-300">Пароль</label>
-              <input id="signup-password" name="password" type="password" value={password} onChange={(event) => setPassword(event.target.value)} autoComplete="new-password" required minLength={8} maxLength={72} aria-describedby="signup-password-hint" className={inputClassName} />
-              <p id="signup-password-hint" className="mt-2 text-xs text-slate-500">Не менее 8 символов, не более 72 байт.</p>
+              <input id="signup-password" name="password" type="password" value={password} onChange={(event) => setPassword(event.target.value)} autoComplete="new-password" required minLength={PASSWORD_MIN_CHARACTERS} maxLength={BCRYPT_MAX_PASSWORD_BYTES} aria-describedby="signup-password-hint" className={inputClassName} />
+              <p id="signup-password-hint" className="mt-2 text-xs text-slate-500">Не менее {PASSWORD_MIN_CHARACTERS} символов, не более {BCRYPT_MAX_PASSWORD_BYTES} байт в UTF-8.</p>
             </div>
             <div>
               <label htmlFor="signup-confirm-password" className="mb-2 block text-sm font-medium text-slate-300">Повторите пароль</label>
@@ -128,7 +133,7 @@ export function SignUpForm({ storageMode }: SignUpFormProps) {
 
             {error && <p role="alert" className="flex items-start gap-2 rounded-xl border border-rose-200/15 bg-rose-200/[.04] p-3 text-sm text-rose-100"><TriangleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />{error}</p>}
 
-            <Button type="submit" size="lg" className="w-full" disabled={pending || !email.trim() || password.length < 8 || !confirmPassword}>
+            <Button type="submit" size="lg" className="w-full" disabled={pending || !email.trim() || Array.from(password).length < PASSWORD_MIN_CHARACTERS || !confirmPassword}>
               {pending ? <LoaderCircle aria-hidden="true" className="size-4 animate-spin" /> : <ArrowRight aria-hidden="true" className="size-4" />}
               {pending ? "Создаём аккаунт…" : "Зарегистрироваться"}
             </Button>

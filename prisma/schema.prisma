@@ -99,6 +99,7 @@ model User {
   email         String?   @unique
   emailVerified DateTime?
   image         String?
+  // Credentials stores only a bcrypt hash; raw passwords never enter the database.
   passwordHash  String?   @db.VarChar(255)
   role          UserRole  @default(STUDENT)
   createdAt     DateTime  @default(now())
@@ -132,6 +133,8 @@ model Account {
   @@id([provider, providerAccountId])
 }
 
+// Retained for Auth.js adapter compatibility if the session strategy changes.
+// Credentials currently use JWT sessions and do not write rows to this model.
 model Session {
   sessionToken String   @unique
   userId       String

@@ -7,8 +7,8 @@ import { SolutionsFileSchema } from "@/lib/solutions/schema";
 import { readSolutionsFile } from "@/lib/solutions/store";
 
 const expectedAnswers = [
-  "8", "1", "7", "675", "9", "6", "60", "1/7", "21", "4", "105", "1", "8", "42",
-  "4", "16", "75", "5", "2", "2", "40", "12", "4", "3", "24", "15", "20",
+  "13", "1", "7", "675", "9", "6", "60", "1/7", "56", "4", "105", "1", "8", "42",
+  "4", "16", "8", "5", "2", "2", "40", "12", "4", "3", "24", "15", "19988",
 ];
 
 test("the local practice fixture contains only the 27 authored tasks", async () => {
@@ -40,12 +40,18 @@ test("every authored task has one schema-valid, ID-matched solution", async () =
   }
 });
 
-test("legacy mock data remains valid for the isolated Prisma seed", async () => {
-  const legacyText = await readFile("data/mock_solutions.json", "utf8");
+test("Prisma seed uses the active authored catalog while offline mock data stays separate", async () => {
+  const [legacyText, seedSource] = await Promise.all([
+    readFile("data/mock_solutions.json", "utf8"),
+    readFile("prisma/seed.ts", "utf8"),
+  ]);
   const legacySolutions = JSON.parse(legacyText) as unknown;
   const mockTasks = await readMockTaskCatalog();
 
   assert.equal(SolutionsFileSchema.safeParse(legacySolutions).success, true);
   assert.equal(mockTasks.length, 27);
   assert.ok(mockTasks.every((task) => task.source === "mock"));
+  assert.match(seedSource, /readOriginalTaskCatalog/);
+  assert.match(seedSource, /data[\s\S]*solutions\.json/);
+  assert.doesNotMatch(seedSource, /readMockTaskCatalog|mock_solutions\.json|scripts\/scraper\/data\/tasks\.json/);
 });

@@ -149,6 +149,74 @@ class MainRunnerTests(unittest.TestCase):
             self.assertEqual(len(data), 27)
             self.assertEqual({record["source"] for record in data}, {"mock"})
 
+    def test_successful_source_is_saved_before_a_later_parser_fails(self) -> None:
+        class SuccessfulParser:
+            def fetch_tasks(self) -> list[dict[str, object]]:
+                return [{
+                    "external_id": "https://example.test/ege/task-1",
+                    "task_number": 1,
+                    "condition": "Синтетическое условие для проверки частичного сохранения.",
+                    "answer": "13",
+                }]
+
+        class FailingParser:
+            def fetch_tasks(self) -> list[dict[str, object]]:
+                raise RuntimeError("simulated source markup failure")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp) / "data" / "tasks.json"
+            args = scraper_main._build_parser().parse_args(["--output", str(output)])
+            patches = (
+                patch.object(scraper_main, "_select_sources", return_value=[
+                    ("kpolyakov", SuccessfulParser()),
+                    ("yandex_ege", FailingParser()),
+                ]),
+                patch.object(scraper_main, "load_checkpoint", return_value=None),
+                patch.object(scraper_main, "save_checkpoint"),
+            )
+            with patches[0], patches[1], patches[2]:
+                result = scraper_main._run(args)
+
+            data = json.loads(output.read_text(encoding="utf-8"))
+            self.assertEqual(result, 0)
+            self.assertEqual(len(data), 1)
+            self.assertEqual(data[0]["source"], "kpolyakov")
+            self.assertEqual(data[0]["answer"], "13")
+
+    def test_source_failure_retains_existing_cache_without_replacing_it_with_mocks(self) -> None:
+        class EmptyParser:
+            def fetch_tasks(self) -> list[dict[str, object]]:
+                return []
+
+        class FailingParser:
+            def fetch_tasks(self) -> list[dict[str, object]]:
+                raise RuntimeError("simulated access block")
+
+        cached = [{
+            "source": "kpolyakov",
+            "external_id": "https://example.test/cached-task",
+            "task_number": 1,
+            "condition": "Previously saved statement.",
+            "answer": "42",
+        }]
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp) / "data" / "tasks.json"
+            output.parent.mkdir(parents=True)
+            output.write_text(json.dumps(cached), encoding="utf-8")
+            args = scraper_main._build_parser().parse_args(["--output", str(output)])
+            patches = (
+                patch.object(scraper_main, "_select_sources", return_value=[
+                    ("kpolyakov", EmptyParser()),
+                    ("yandex_ege", FailingParser()),
+                ]),
+                patch.object(scraper_main, "load_checkpoint", return_value=None),
+            )
+            with patches[0], patches[1]:
+                result = scraper_main._run(args)
+
+            self.assertEqual(result, 0)
+            self.assertEqual(json.loads(output.read_text(encoding="utf-8")), cached)
+
 
 if __name__ == "__main__":
     unittest.main()
