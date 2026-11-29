@@ -2,22 +2,27 @@
 
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { signIn } from "next-auth/react";
+import { getSession, signIn } from "next-auth/react";
 import { ArrowRight, LoaderCircle, UserRoundPlus, TriangleAlert } from "lucide-react";
+import SpotlightCard from "@/components/reactbits/spotlight-card";
 import { Button } from "@/components/ui/button";
+import { EmbeddedAuthPrompt } from "@/components/auth/embedded-auth-prompt";
+import { useAuthWindowMode } from "@/components/auth/use-auth-window-mode";
 
 interface SignUpFormProps {
-  databaseConfigured: boolean;
+  storageMode: "database" | "local-json";
 }
 
-export function SignUpForm({ databaseConfigured }: SignUpFormProps) {
-  const router = useRouter();
+const inputClassName = "min-h-12 w-full rounded-xl border border-white/[.12] bg-ink px-4 text-sm text-white focus-visible:border-cyan-200/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300/40";
+
+export function SignUpForm({ storageMode }: SignUpFormProps) {
+  const { mode: windowMode, currentPath } = useAuthWindowMode("/auth/signup");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [registrationSaved, setRegistrationSaved] = useState(false);
   const [pending, setPending] = useState(false);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -49,17 +54,24 @@ export function SignUpForm({ databaseConfigured }: SignUpFormProps) {
       accountCreated = true;
 
       const result = await signIn("credentials", { email, password, redirect: false, callbackUrl: "/dashboard" });
-      if (!result || result.error) {
-        router.replace("/auth/signin?registered=1");
-        router.refresh();
+      if (!result?.ok || result.error) {
+        setRegistrationSaved(true);
+        setError("Аккаунт создан, но автоматический вход не выполнен. Перейдите ко входу и используйте эти данные.");
         return;
       }
-      router.replace(result.url ?? "/dashboard");
-      router.refresh();
+
+      const session = await getSession();
+      if (!session?.user?.id) {
+        setRegistrationSaved(true);
+        setError("Аккаунт создан, но браузер не сохранил сессию. Откройте приложение отдельно и выполните вход.");
+        return;
+      }
+
+      window.location.replace("/dashboard");
     } catch (signupError) {
       if (accountCreated) {
-        router.replace("/auth/signin?registered=1");
-        router.refresh();
+        setRegistrationSaved(true);
+        setError("Аккаунт создан, но автоматический вход не завершился. Перейдите ко входу и используйте эти данные.");
         return;
       }
       setError(signupError instanceof Error ? signupError.message : "Не удалось создать аккаунт. Попробуйте позже.");
@@ -70,48 +82,68 @@ export function SignUpForm({ databaseConfigured }: SignUpFormProps) {
 
   return (
     <main id="main-content" className="page-shell grid min-h-[calc(100vh-12rem)] place-items-center py-12">
-      <section aria-labelledby="signup-title" className="w-full max-w-md rounded-3xl border border-white/[.09] bg-panel/80 p-6 shadow-soft sm:p-8">
-        <div className="grid size-11 place-items-center rounded-2xl border border-cyan-200/20 bg-cyan-200/[.08] text-cyan-100">
-          <UserRoundPlus aria-hidden="true" className="size-5" />
-        </div>
-        <h1 id="signup-title" className="mt-5 text-2xl font-bold text-white">Создать аккаунт</h1>
-        <p className="mt-2 text-sm leading-6 text-slate-400">Пароль хранится только в виде bcrypt-хеша. Новые аккаунты получают роль ученика.</p>
-        {!databaseConfigured && (
-          <div role="status" className="mt-4 flex items-start gap-2 rounded-xl border border-amber-200/15 bg-amber-200/[.04] p-3 text-sm leading-6 text-amber-100">
-            <TriangleAlert aria-hidden="true" className="mt-1 size-4 shrink-0" />
-            <p><strong className="font-semibold">Регистрация временно недоступна:</strong> PostgreSQL не настроен. Каталог и проверка заданий доступны без аккаунта.</p>
+      <SpotlightCard
+        theme="dark"
+        spotlightColor="#67e8f9"
+        intensity={0.1}
+        borderGlow={0.2}
+        flare={false}
+        className="w-full max-w-md border border-white/[.09] shadow-soft"
+      >
+        <section aria-labelledby="signup-title" className="relative z-[2] p-6 sm:p-8">
+          <div className="grid size-11 place-items-center rounded-2xl border border-cyan-200/20 bg-cyan-200/[.08] text-cyan-100">
+            <UserRoundPlus aria-hidden="true" className="size-5" />
           </div>
-        )}
+          <h1 id="signup-title" className="mt-5 text-2xl font-bold text-white">Создать аккаунт</h1>
+          <p className="mt-2 text-sm leading-6 text-slate-400">Пароль хранится только в виде bcrypt-хеша. Новые аккаунты получают роль ученика.</p>
+          {storageMode === "local-json" && (
+            <div role="status" className="mt-4 rounded-xl border border-cyan-200/15 bg-cyan-200/[.04] p-3 text-sm leading-6 text-cyan-100">
+              <strong className="font-semibold">Локальное хранилище:</strong> аккаунт записывается в JSON-файл сервера. Для нескольких инстансов или окружения без постоянного диска потребуется отдельное решение по хранению данных.
+            </div>
+          )}
 
-        <form onSubmit={submit} className="mt-6 space-y-4">
-          <div>
-            <label htmlFor="signup-name" className="mb-2 block text-sm font-medium text-slate-200">Имя <span className="text-slate-500">(необязательно)</span></label>
-            <input id="signup-name" name="name" type="text" value={name} onChange={(event) => setName(event.target.value)} autoComplete="name" maxLength={80} className="min-h-12 w-full rounded-xl border border-white/[.12] bg-ink px-4 text-sm text-white" />
-          </div>
-          <div>
-            <label htmlFor="signup-email" className="mb-2 block text-sm font-medium text-slate-200">Email</label>
-            <input id="signup-email" name="email" type="email" value={email} onChange={(event) => setEmail(event.target.value)} autoComplete="email" required maxLength={254} className="min-h-12 w-full rounded-xl border border-white/[.12] bg-ink px-4 text-sm text-white" />
-          </div>
-          <div>
-            <label htmlFor="signup-password" className="mb-2 block text-sm font-medium text-slate-200">Пароль</label>
-            <input id="signup-password" name="password" type="password" value={password} onChange={(event) => setPassword(event.target.value)} autoComplete="new-password" required minLength={12} maxLength={72} aria-describedby="signup-password-hint" className="min-h-12 w-full rounded-xl border border-white/[.12] bg-ink px-4 text-sm text-white" />
-            <p id="signup-password-hint" className="mt-2 text-xs text-slate-500">Не менее 12 символов, не более 72 байт.</p>
-          </div>
-          <div>
-            <label htmlFor="signup-confirm-password" className="mb-2 block text-sm font-medium text-slate-200">Повторите пароль</label>
-            <input id="signup-confirm-password" name="confirmPassword" type="password" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} autoComplete="new-password" required maxLength={72} className="min-h-12 w-full rounded-xl border border-white/[.12] bg-ink px-4 text-sm text-white" />
-          </div>
+          {windowMode === "embedded" ? (
+            <EmbeddedAuthPrompt href={currentPath} />
+          ) : windowMode === "checking" ? (
+            <p role="status" className="mt-6 text-sm text-slate-400">Проверяем окно для безопасной регистрации…</p>
+          ) : (
+            <form onSubmit={submit} className="mt-6 space-y-4">
+            <div>
+              <label htmlFor="signup-name" className="mb-2 block text-sm font-medium text-slate-300">Имя <span className="text-slate-500">(необязательно)</span></label>
+              <input id="signup-name" name="name" type="text" value={name} onChange={(event) => setName(event.target.value)} autoComplete="name" maxLength={80} className={inputClassName} />
+            </div>
+            <div>
+              <label htmlFor="signup-email" className="mb-2 block text-sm font-medium text-slate-300">Email</label>
+              <input id="signup-email" name="email" type="email" value={email} onChange={(event) => setEmail(event.target.value)} autoComplete="email" required maxLength={254} className={inputClassName} />
+            </div>
+            <div>
+              <label htmlFor="signup-password" className="mb-2 block text-sm font-medium text-slate-300">Пароль</label>
+              <input id="signup-password" name="password" type="password" value={password} onChange={(event) => setPassword(event.target.value)} autoComplete="new-password" required minLength={8} maxLength={72} aria-describedby="signup-password-hint" className={inputClassName} />
+              <p id="signup-password-hint" className="mt-2 text-xs text-slate-500">Не менее 8 символов, не более 72 байт.</p>
+            </div>
+            <div>
+              <label htmlFor="signup-confirm-password" className="mb-2 block text-sm font-medium text-slate-300">Повторите пароль</label>
+              <input id="signup-confirm-password" name="confirmPassword" type="password" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} autoComplete="new-password" required maxLength={72} className={inputClassName} />
+            </div>
 
-          {error && <p role="alert" className="flex items-start gap-2 rounded-xl border border-rose-200/15 bg-rose-200/[.04] p-3 text-sm text-rose-100"><TriangleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />{error}</p>}
+            {error && <p role="alert" className="flex items-start gap-2 rounded-xl border border-rose-200/15 bg-rose-200/[.04] p-3 text-sm text-rose-100"><TriangleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />{error}</p>}
 
-          <Button type="submit" size="lg" className="w-full" disabled={!databaseConfigured || pending || !email.trim() || password.length < 12 || !confirmPassword}>
-            {pending ? <LoaderCircle aria-hidden="true" className="size-4 animate-spin" /> : <ArrowRight aria-hidden="true" className="size-4" />}
-            {pending ? "Создаём аккаунт…" : "Зарегистрироваться"}
-          </Button>
-        </form>
+            <Button type="submit" size="lg" className="w-full" disabled={pending || !email.trim() || password.length < 8 || !confirmPassword}>
+              {pending ? <LoaderCircle aria-hidden="true" className="size-4 animate-spin" /> : <ArrowRight aria-hidden="true" className="size-4" />}
+              {pending ? "Создаём аккаунт…" : "Зарегистрироваться"}
+            </Button>
+            </form>
+          )}
 
-        <p className="mt-6 text-center text-sm text-slate-400">Уже есть аккаунт? <Link href="/auth/signin" className="font-semibold text-cyan-200 hover:text-white">Войти</Link></p>
-      </section>
+          {registrationSaved && (
+            <p role="status" className="mt-4 text-center text-sm text-cyan-100">
+              Аккаунт уже создан. <Link href="/auth/signin?registered=1" className="font-semibold text-cyan-200 underline underline-offset-4">Перейти ко входу</Link>
+            </p>
+          )}
+
+          <p className="mt-6 text-center text-sm text-slate-400">Уже есть аккаунт? <Link href="/auth/signin" className="font-semibold text-cyan-200 hover:text-white">Войти</Link></p>
+        </section>
+      </SpotlightCard>
     </main>
   );
 }

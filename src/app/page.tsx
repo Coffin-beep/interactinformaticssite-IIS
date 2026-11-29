@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { cookies } from "next/headers";
 import type { ReactNode } from "react";
 import {
   ArrowDownRight,
@@ -16,6 +17,7 @@ import SpotlightCard from "@/components/reactbits/spotlight-card";
 import { DifficultyBadge } from "@/components/tasks/difficulty-badge";
 import { TaskStatement } from "@/components/tasks/task-statement";
 import { buttonClassName } from "@/components/ui/button";
+import { parseSiteTheme } from "@/lib/site-theme";
 import { getHomeStats, listTasks } from "@/lib/tasks/service";
 import type { PublicTask } from "@/lib/tasks/types";
 
@@ -46,16 +48,18 @@ const benefitCards = [
 ];
 
 export default async function HomePage() {
-  const [stats, featuredPage] = await Promise.all([
+  const [stats, featuredPage, cookieStore] = await Promise.all([
     getHomeStats(),
     listTasks({ page: 1, limit: 1 }),
+    cookies(),
   ]);
+  const initialTheme = parseSiteTheme(cookieStore.get("site-theme")?.value);
   const featuredTask = featuredPage.tasks[0] ?? null;
 
   return (
     <main id="main-content">
       <section className="relative isolate overflow-hidden border-b border-white/[.06]">
-        <SoftAurora />
+        <SoftAurora initialTheme={initialTheme} />
         <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(105deg,rgba(8,11,22,0.44),transparent_62%,rgba(8,11,22,0.24))]" />
 
         <div className="page-shell relative z-10 pb-10 pt-12 sm:pb-14 sm:pt-16 lg:pb-14 lg:pt-20">

@@ -2,13 +2,14 @@
 
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { signIn } from "next-auth/react";
+import { getSession, signIn } from "next-auth/react";
 import { ArrowRight, LoaderCircle, LockKeyhole, TriangleAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { EmbeddedAuthPrompt } from "@/components/auth/embedded-auth-prompt";
+import { useAuthWindowMode } from "@/components/auth/use-auth-window-mode";
 
 export function SignInForm({ callbackUrl = "/dashboard", registered = false }: { callbackUrl?: string; registered?: boolean }) {
-  const router = useRouter();
+  const { mode: windowMode, currentPath } = useAuthWindowMode("/auth/signin");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -26,12 +27,21 @@ export function SignInForm({ callbackUrl = "/dashboard", registered = false }: {
         redirect: false,
         callbackUrl,
       });
-      if (!result || result.error) {
-        setError("Не удалось войти. Проверьте email и пароль.");
+      if (!result || !result.ok || result.error) {
+        setError(result?.error === "CredentialsSignin"
+          ? "Неверный email или пароль. Проверьте данные и попробуйте ещё раз."
+          : "Не удалось выполнить вход. Попробуйте ещё раз.");
         return;
       }
-      router.replace(result.url ?? callbackUrl);
-      router.refresh();
+      const session = await getSession();
+      if (!session?.user?.id) {
+        setError("Войти не удалось: сессия не сохранилась. Попробуйте ещё раз или обратитесь к администратору.");
+        return;
+      }
+
+      // Let the browser make a fresh request with the session cookie returned by NextAuth.
+      // This avoids racing an App Router refresh against the credentials callback response.
+      window.location.assign(callbackUrl);
     } catch {
       setError("Сервис входа временно недоступен. Попробуйте позже.");
     } finally {
@@ -49,23 +59,29 @@ export function SignInForm({ callbackUrl = "/dashboard", registered = false }: {
         <p className="mt-2 text-sm leading-6 text-slate-400">Войдите, чтобы открыть личный кабинет и сохранять прогресс подготовки.</p>
         {registered && <p role="status" className="mt-4 rounded-xl border border-emerald-200/15 bg-emerald-200/[.04] p-3 text-sm text-emerald-100">Аккаунт создан. Теперь войдите с указанным email и паролем.</p>}
 
-        <form onSubmit={submit} className="mt-6 space-y-4">
-          <div>
-            <label htmlFor="signin-email" className="mb-2 block text-sm font-medium text-slate-200">Email</label>
-            <input id="signin-email" name="email" type="email" value={email} onChange={(event) => setEmail(event.target.value)} autoComplete="email" required maxLength={254} className="min-h-12 w-full rounded-xl border border-white/[.12] bg-ink px-4 text-sm text-white placeholder:text-slate-500" />
-          </div>
-          <div>
-            <label htmlFor="signin-password" className="mb-2 block text-sm font-medium text-slate-200">Пароль</label>
-            <input id="signin-password" name="password" type="password" value={password} onChange={(event) => setPassword(event.target.value)} autoComplete="current-password" required maxLength={72} className="min-h-12 w-full rounded-xl border border-white/[.12] bg-ink px-4 text-sm text-white placeholder:text-slate-500" />
-          </div>
+        {windowMode === "embedded" ? (
+          <EmbeddedAuthPrompt href={currentPath} />
+        ) : windowMode === "checking" ? (
+          <p role="status" className="mt-6 text-sm text-slate-400">Проверяем окно для безопасного входа…</p>
+        ) : (
+          <form onSubmit={submit} className="mt-6 space-y-4">
+            <div>
+              <label htmlFor="signin-email" className="mb-2 block text-sm font-medium text-slate-200">Email</label>
+              <input id="signin-email" name="email" type="email" value={email} onChange={(event) => setEmail(event.target.value)} autoComplete="email" required maxLength={254} className="min-h-12 w-full rounded-xl border border-white/[.12] bg-ink px-4 text-sm text-white placeholder:text-slate-500" />
+            </div>
+            <div>
+              <label htmlFor="signin-password" className="mb-2 block text-sm font-medium text-slate-200">Пароль</label>
+              <input id="signin-password" name="password" type="password" value={password} onChange={(event) => setPassword(event.target.value)} autoComplete="current-password" required maxLength={72} className="min-h-12 w-full rounded-xl border border-white/[.12] bg-ink px-4 text-sm text-white placeholder:text-slate-500" />
+            </div>
 
-          {error && <p role="alert" className="flex items-start gap-2 rounded-xl border border-rose-200/15 bg-rose-200/[.04] p-3 text-sm text-rose-100"><TriangleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />{error}</p>}
+            {error && <p role="alert" className="flex items-start gap-2 rounded-xl border border-rose-200/15 bg-rose-200/[.04] p-3 text-sm text-rose-100"><TriangleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />{error}</p>}
 
-          <Button type="submit" size="lg" className="w-full" disabled={pending || !email.trim() || !password}>
-            {pending ? <LoaderCircle aria-hidden="true" className="size-4 animate-spin" /> : <ArrowRight aria-hidden="true" className="size-4" />}
-            {pending ? "Входим…" : "Войти"}
-          </Button>
-        </form>
+            <Button type="submit" size="lg" className="w-full" disabled={pending || !email.trim() || !password}>
+              {pending ? <LoaderCircle aria-hidden="true" className="size-4 animate-spin" /> : <ArrowRight aria-hidden="true" className="size-4" />}
+              {pending ? "Входим…" : "Войти"}
+            </Button>
+          </form>
+        )}
 
         <p className="mt-6 text-center text-sm text-slate-400">Нет аккаунта? <Link href="/auth/signup" className="font-semibold text-cyan-200 hover:text-white">Зарегистрироваться</Link></p>
       </section>

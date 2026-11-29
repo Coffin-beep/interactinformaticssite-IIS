@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { ArrowUpRight, BookOpenCheck, CalendarDays, ChartNoAxesColumnIncreasing } from "lucide-react";
+import { ThemeSwitcher } from "@/components/layout/theme-switcher";
 import { buttonClassName } from "@/components/ui/button";
+import type { SiteTheme } from "@/lib/site-theme";
 import { authOptions } from "@/lib/auth";
 import { getServerSession } from "next-auth";
 
@@ -10,7 +12,7 @@ const links = [
   { href: "/dashboard", label: "Прогресс", icon: ChartNoAxesColumnIncreasing },
 ];
 
-export async function SiteHeader() {
+export async function SiteHeader({ theme }: { theme: SiteTheme }) {
   const session = await getServerSession(authOptions);
   const displayName = session?.user?.name?.trim() || session?.user?.email || "Аккаунт";
 
@@ -39,6 +41,7 @@ export async function SiteHeader() {
               <span>{label}</span>
             </Link>
           ))}
+          <ThemeSwitcher initialTheme={theme} />
           {session?.user?.id ? (
             <div className="ml-1 flex items-center gap-1 border-l border-white/[.1] pl-2 sm:gap-2 sm:pl-3">
               <span className="hidden max-w-32 truncate text-xs text-slate-400 lg:inline" title={displayName}>{displayName}</span>
