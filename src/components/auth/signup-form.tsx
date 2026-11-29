@@ -7,7 +7,11 @@ import { signIn } from "next-auth/react";
 import { ArrowRight, LoaderCircle, UserRoundPlus, TriangleAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
-export function SignUpForm() {
+interface SignUpFormProps {
+  databaseConfigured: boolean;
+}
+
+export function SignUpForm({ databaseConfigured }: SignUpFormProps) {
   const router = useRouter();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -72,6 +76,12 @@ export function SignUpForm() {
         </div>
         <h1 id="signup-title" className="mt-5 text-2xl font-bold text-white">Создать аккаунт</h1>
         <p className="mt-2 text-sm leading-6 text-slate-400">Пароль хранится только в виде bcrypt-хеша. Новые аккаунты получают роль ученика.</p>
+        {!databaseConfigured && (
+          <div role="status" className="mt-4 flex items-start gap-2 rounded-xl border border-amber-200/15 bg-amber-200/[.04] p-3 text-sm leading-6 text-amber-100">
+            <TriangleAlert aria-hidden="true" className="mt-1 size-4 shrink-0" />
+            <p><strong className="font-semibold">Регистрация временно недоступна:</strong> PostgreSQL не настроен. Каталог и проверка заданий доступны без аккаунта.</p>
+          </div>
+        )}
 
         <form onSubmit={submit} className="mt-6 space-y-4">
           <div>
@@ -94,7 +104,7 @@ export function SignUpForm() {
 
           {error && <p role="alert" className="flex items-start gap-2 rounded-xl border border-rose-200/15 bg-rose-200/[.04] p-3 text-sm text-rose-100"><TriangleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />{error}</p>}
 
-          <Button type="submit" size="lg" className="w-full" disabled={pending || !email.trim() || password.length < 12 || !confirmPassword}>
+          <Button type="submit" size="lg" className="w-full" disabled={!databaseConfigured || pending || !email.trim() || password.length < 12 || !confirmPassword}>
             {pending ? <LoaderCircle aria-hidden="true" className="size-4 animate-spin" /> : <ArrowRight aria-hidden="true" className="size-4" />}
             {pending ? "Создаём аккаунт…" : "Зарегистрироваться"}
           </Button>
