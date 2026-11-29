@@ -4,6 +4,7 @@ out/
 dist/
 coverage/
 *.tsbuildinfo
+.data/
 .env
 .env.*.local
 .DS_Store

@@ -6,10 +6,10 @@ const config: Config = {
     extend: {
       // Keep Tailwind's built-in cyan scale; components use cyan-{shade} utilities.
       colors: {
-        ink: "#080b16",
-        panel: "#10162a",
-        panelSoft: "#151d35",
-        accent: "#a78bfa",
+        ink: "rgb(var(--ink) / <alpha-value>)",
+        panel: "rgb(var(--panel) / <alpha-value>)",
+        panelSoft: "rgb(var(--panel-soft) / <alpha-value>)",
+        accent: "rgb(var(--accent) / <alpha-value>)",
       },
       boxShadow: {
         soft: "0 18px 55px rgba(0, 0, 0, 0.26)",

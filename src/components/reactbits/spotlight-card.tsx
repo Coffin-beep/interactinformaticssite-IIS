@@ -44,10 +44,10 @@ type Settings = {
 
 const THEMES: Record<'dark' | 'light', Palette> = {
   dark: {
-    surface: '#10182b',
+    surface: 'rgb(var(--panel))',
     border: 'rgba(148, 163, 184, 0.16)',
     shadow: '0 24px 60px -30px rgba(0, 0, 0, 0.78)',
-    light: '#c4b5fd',
+    light: 'rgb(var(--accent))',
     fill: 1,
     edge: 1
   },

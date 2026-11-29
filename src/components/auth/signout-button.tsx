@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { signOut } from "next-auth/react";
 import { LoaderCircle, LogOut } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -10,12 +11,19 @@ interface SignOutButtonProps {
 }
 
 export function SignOutButton({ compact = false }: SignOutButtonProps) {
+  const router = useRouter();
   const [pending, setPending] = useState(false);
 
   async function exit() {
     if (pending) return;
     setPending(true);
-    await signOut({ callbackUrl: "/" });
+    try {
+      await signOut({ callbackUrl: "/", redirect: false });
+      router.replace("/");
+      router.refresh();
+    } catch {
+      setPending(false);
+    }
   }
 
   return (

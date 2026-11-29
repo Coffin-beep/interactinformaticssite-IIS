@@ -5,34 +5,61 @@
 :root {
   color-scheme: dark;
   --ink: 8 11 22;
-  --panel: 16 24 43;
+  --panel: 16 22 42;
+  --panel-soft: 21 29 53;
   --muted: 156 163 175;
   --accent: 167 139 250;
   --cyan: 103 232 249;
   --success: 74 222 128;
   --danger: 251 113 133;
+  --theme-glow-one: 103 232 249;
+  --theme-glow-two: 124 58 237;
+  --theme-glow-three: 236 72 153;
+  --theme-focus: 103 232 249;
+  --theme-button-start: 14 116 144;
+  --theme-button-mid: 29 78 216;
+  --theme-button-end: 109 40 217;
+  --theme-button-disabled-start: 21 94 117;
+  --theme-button-disabled-mid: 30 64 175;
+  --theme-button-disabled-end: 91 33 182;
+  --theme-button-shadow: 59 130 246;
 }
 
 * { box-sizing: border-box; }
 html { scroll-behavior: smooth; }
+html:not([data-site-theme="aurora"]) :is(.text-cyan-50, .text-cyan-100, .text-cyan-200, .text-cyan-300) {
+  color: rgb(var(--cyan));
+}
+html:not([data-site-theme="aurora"]) :is(.text-violet-100, .text-violet-200, .text-violet-300) {
+  color: rgb(var(--accent));
+}
 body {
   min-height: 100vh;
   margin: 0;
-  background-color: #080b16;
+  background-color: rgb(var(--ink));
   background-image:
-    radial-gradient(65rem 36rem at 48% -38rem, rgba(103, 232, 249, .075), transparent 74%),
-    radial-gradient(44rem 34rem at 100% 30%, rgba(124, 58, 237, .055), transparent 76%);
+    radial-gradient(65rem 36rem at 48% -38rem, rgb(var(--theme-glow-one) / .075), transparent 74%),
+    radial-gradient(44rem 34rem at 100% 30%, rgb(var(--theme-glow-two) / .07), transparent 76%);
   color: #f8fafc;
   font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   -webkit-font-smoothing: antialiased;
 }
 button, input, textarea, select { font: inherit; }
-::selection { background: rgba(103, 232, 249, .3); color: #fff; }
+::selection { background: rgb(var(--theme-focus) / .3); color: #fff; }
 a { color: inherit; }
 
 :focus-visible {
-  outline: 2px solid #67e8f9;
+  outline: 2px solid rgb(var(--theme-focus));
   outline-offset: 3px;
+}
+
+.site-primary-button {
+  background-image: linear-gradient(110deg, rgb(var(--theme-button-start)) 0%, rgb(var(--theme-button-mid)) 52%, rgb(var(--theme-button-end)) 100%);
+  box-shadow: 0 10px 34px rgb(var(--theme-button-shadow) / .24);
+}
+.site-primary-button:disabled {
+  background-image: linear-gradient(110deg, rgb(var(--theme-button-disabled-start)) 0%, rgb(var(--theme-button-disabled-mid)) 52%, rgb(var(--theme-button-disabled-end)) 100%);
+  box-shadow: none;
 }
 
 .page-shell {
@@ -46,6 +73,13 @@ a { color: inherit; }
     linear-gradient(90deg, rgba(148, 163, 184, .045) 1px, transparent 1px);
   background-size: 44px 44px;
   mask-image: linear-gradient(to bottom, black, transparent 90%);
+}
+
+.site-aurora-mesh {
+  background-image:
+    radial-gradient(ellipse at 18% 24%, rgb(var(--theme-glow-two) / .28), transparent 48%),
+    radial-gradient(ellipse at 80% 20%, rgb(var(--theme-glow-one) / .2), transparent 42%),
+    radial-gradient(ellipse at 56% 75%, rgb(var(--theme-glow-three) / .12), transparent 40%);
 }
 
 .skeleton {
