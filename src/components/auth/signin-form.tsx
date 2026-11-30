@@ -40,12 +40,11 @@ export function SignInForm({ callbackUrl = "/dashboard", registered = false }: {
       }
       const session = await getSession();
       if (!session?.user?.id) {
-        setError("Войти не удалось: сессия не сохранилась. Попробуйте ещё раз или обратитесь к администратору.");
+        setError("Войти не удалось: сессия не сохранилась. Открой приложение отдельно и войди там.");
         return;
       }
 
       // Let the browser make a fresh request with the session cookie returned by NextAuth.
-      // This avoids racing an App Router refresh against the credentials callback response.
       window.location.assign(callbackUrl);
     } catch {
       setError("Сервис входа временно недоступен. Попробуйте позже.");
@@ -69,7 +68,7 @@ export function SignInForm({ callbackUrl = "/dashboard", registered = false }: {
         ) : windowMode === "checking" ? (
           <p role="status" className="mt-6 text-sm text-slate-400">Проверяем окно для безопасного входа…</p>
         ) : (
-          <form onSubmit={submit} className="mt-6 space-y-4">
+          <form onSubmit={submit} method="post" className="mt-6 space-y-4">
             <div>
               <label htmlFor="signin-email" className="mb-2 block text-sm font-medium text-slate-200">Email</label>
               <input id="signin-email" name="email" type="email" value={email} onChange={(event) => setEmail(event.target.value)} autoComplete="email" required maxLength={254} className="min-h-12 w-full rounded-xl border border-white/[.12] bg-ink px-4 text-sm text-white placeholder:text-slate-500" />
