@@ -107,12 +107,8 @@ export function SignUpForm({ storageMode }: SignUpFormProps) {
             </div>
           )}
 
-          {windowMode === "embedded" ? (
-            <EmbeddedAuthPrompt href={currentPath} />
-          ) : windowMode === "checking" ? (
-            <p role="status" className="mt-6 text-sm text-slate-400">Проверяем окно для безопасной регистрации…</p>
-          ) : (
-            <form onSubmit={submit} className="mt-6 space-y-4">
+          {windowMode === "embedded" && <EmbeddedAuthPrompt href={currentPath} context="signup" />}
+          <form onSubmit={submit} className="mt-6 space-y-4">
             <div>
               <label htmlFor="signup-name" className="mb-2 block text-sm font-medium text-slate-300">Имя <span className="text-slate-500">(необязательно)</span></label>
               <input id="signup-name" name="name" type="text" value={name} onChange={(event) => setName(event.target.value)} autoComplete="name" maxLength={80} className={inputClassName} />
@@ -137,8 +133,7 @@ export function SignUpForm({ storageMode }: SignUpFormProps) {
               {pending ? <LoaderCircle aria-hidden="true" className="size-4 animate-spin" /> : <ArrowRight aria-hidden="true" className="size-4" />}
               {pending ? "Создаём аккаунт…" : "Зарегистрироваться"}
             </Button>
-            </form>
-          )}
+          </form>
 
           {registrationSaved && (
             <p role="status" className="mt-4 text-center text-sm text-cyan-100">

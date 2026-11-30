@@ -5,6 +5,9 @@ import CredentialsProvider from "next-auth/providers/credentials";
 import { z } from "zod";
 import { findAuthUserByEmail, findAuthUserById } from "@/lib/auth/user-store";
 import { BCRYPT_MAX_PASSWORD_BYTES, isWithinBcryptPasswordLimit } from "@/lib/auth/password-policy";
+import { resolveNextAuthSecret } from "@/lib/auth/secret";
+import { createAuthCookies, getAuthCookieSettings } from "@/lib/auth/cookies";
+import { configurePreviewAuthOrigin } from "@/lib/auth/origin";
 
 // NextAuth includes csrfToken, callbackUrl, and json in the credentials callback body.
 // Zod strips those protocol fields while validating only the credentials we use.
@@ -34,31 +37,16 @@ export async function authorizeCredentials(credentials: unknown) {
   };
 }
 
-const useSecureAuthCookies = process.env.NODE_ENV === "production";
-const authCookieSameSite: "lax" | "none" = useSecureAuthCookies ? "none" : "lax";
-const authCookiePrefix = useSecureAuthCookies ? "__Secure-" : "";
-const csrfCookiePrefix = useSecureAuthCookies ? "__Host-" : "";
-// Partition cookies in HTTPS previews so embedded sign-in works when browsers block
-// unpartitioned third-party cookies. The `cookie` serializer supports this attribute.
-const partitionedCookieOptions = useSecureAuthCookies ? { partitioned: true } : {};
+configurePreviewAuthOrigin();
+
+// HTTPS deployments use Secure cookies. Arena/E2B HTTPS previews automatically use
+// partitioned cookies; other embedded HTTPS previews can opt in through the env flag.
+const authCookieSettings = getAuthCookieSettings();
 
 export const authOptions: NextAuthOptions = {
-  secret: process.env.NEXTAUTH_SECRET?.trim() || undefined,
+  secret: resolveNextAuthSecret(),
   session: { strategy: "jwt", maxAge: 30 * 24 * 60 * 60 },
-  cookies: {
-    sessionToken: {
-      name: `${authCookiePrefix}next-auth.session-token`,
-      options: { httpOnly: true, sameSite: authCookieSameSite, path: "/", secure: useSecureAuthCookies, ...partitionedCookieOptions },
-    },
-    callbackUrl: {
-      name: `${authCookiePrefix}next-auth.callback-url`,
-      options: { sameSite: authCookieSameSite, path: "/", secure: useSecureAuthCookies, ...partitionedCookieOptions },
-    },
-    csrfToken: {
-      name: `${csrfCookiePrefix}next-auth.csrf-token`,
-      options: { httpOnly: true, sameSite: authCookieSameSite, path: "/", secure: useSecureAuthCookies, ...partitionedCookieOptions },
-    },
-  },
+  cookies: createAuthCookies(authCookieSettings.secure, authCookieSettings.partitioned),
   pages: {
     signIn: "/auth/signin",
     signOut: "/auth/signout",
