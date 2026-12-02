@@ -11,6 +11,7 @@ export interface PublicTask {
   topics: string[];
   difficulty: Difficulty;
   condition: string;
+  imageUrl: string | null;
   answerFormat: AnswerFormat;
   isDemo?: boolean;
   isOriginal?: boolean;

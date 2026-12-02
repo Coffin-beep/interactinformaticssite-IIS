@@ -204,23 +204,25 @@ class TaskNormalizer:
 def prisma_field_mapping() -> dict[str, str]:
     """Return the mapping from this JSON DTO to the documented Prisma models.
 
-    The DTO is intentionally source-oriented. An importer should resolve the
-    referenced ``TaskType`` and ``Topic`` rows and preserve source attribution.
+    The DTO is intentionally source-oriented. The task-1 importer resolves the
+    referenced ``TaskType`` and ``Topic`` rows, assigns a globally unique internal
+    catalog number, and preserves the original source attribution.
     """
     return {
         "source": "Source.key / TaskSource.sourceId",
         "external_id": "TaskSource.externalId",
-        "source_task_id": "TaskSource.externalId (source-specific display ID)",
-        "source_page_url": "TaskSource.canonicalUrl",
-        "catalog_number": "Task.catalogNumber (internal; independent of TaskType.number)",
+        "source_page_url": "TaskSource.adapterMetadata.sourcePageUrl / per-variant TaskSource.canonicalUrl",
+        "catalog_number": "TaskSource.adapterMetadata.sourceCatalogNumber; DB importer assigns a globally unique Task.catalogNumber",
         "task_number": "TaskType.number (official EGE task number)",
         "topic": "Topic.name (through TaskTopic)",
+        "source_task_id": "TaskSource.adapterMetadata.sourceTaskId",
         "variant_label / variant_type": "TaskSource.adapterMetadata",
-        "image_url / media_refs": "TaskSource.adapterMetadata (source asset references; not downloaded)",
+        "image_url": "Task.imageUrl (optional source image URL; not downloaded)",
+        "media_refs": "TaskSource.adapterMetadata (source asset references; not downloaded)",
         "difficulty": "Task.difficulty: easy→BASIC, medium→STANDARD, hard→ADVANCED",
         "condition": "Task.statement",
-        "answer": "Task.expectedAnswer and/or TaskSource.officialAnswer",
-        "solution_draft": "Solution.steps (draft; never publish without review)",
-        "raw_html": "not part of the canonical Prisma task; optional audit fragment only",
+        "answer": "Task.expectedAnswer and TaskSource.officialAnswer",
+        "solution_draft": "not imported by the Polyakov task-1 importer",
+        "raw_html": "not stored by the Polyakov task-1 importer",
         "parsed_at": "TaskSource.fetchedAt",
     }

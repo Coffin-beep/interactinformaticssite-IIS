@@ -1,17 +1,37 @@
 # EGE task scraper
 
-This package creates a normalized JSON interchange file for review. It does **not** write to PostgreSQL, and the repository does not automatically import live scraper output; `prisma/seed.ts` loads only the checked-in authored practice catalog. Any future import of reviewed external records must be a separate trusted step that maps approved data into `Task`, `TaskType`, `Topic`, `TaskSource`, and `Solution` rows. A Russian step-by-step guide for running the scraper and the current website import limitations is available in [`docs/scraper-workflow.md`](../../docs/scraper-workflow.md).
+This package creates a normalized JSON interchange file for review. It does **not** write to PostgreSQL. The separate `scripts/import-polyakov-review.ts` command can import the local, git-ignored review export for Polyakov task 1; `prisma/seed.ts` remains limited to the authored practice catalog and must not be used for scraper records. The importer validates the full dataset, is dry-run by default, inserts new tasks as `DRAFT` with `RightsStatus.UNKNOWN`, and never publishes content. A Russian step-by-step guide is available in [`docs/scraper-workflow.md`](../../docs/scraper-workflow.md).
 
 ## Install and run
 
+Windows PowerShell (from the repository root):
+
+```powershell
+cd scripts/scraper
+py -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+python -m playwright install chromium
+```
+
+If PowerShell blocks the activation script, allow it for this terminal session only, then activate again:
+
+```powershell
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
+.\.venv\Scripts\Activate.ps1
+```
+
+Linux/macOS (bash or zsh):
+
 ```bash
 cd scripts/scraper
-python -m venv .venv
-. .venv/bin/activate        # Windows: .venv\\Scripts\\activate
-pip install -r requirements.txt
-playwright install chromium
-python main.py
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+python -m playwright install chromium
 ```
+
+After installation, run the commands below from `scripts/scraper`.
 
 Useful options:
 
@@ -37,19 +57,40 @@ The default output is `scripts/scraper/data/tasks.json`; progress is stored in `
 - The scraper uses one stable, identifying `User-Agent`, randomized 1.5–3.5 second minimum spacing, timeouts, a small request cap, and bounded retries. It does not rotate identities, use proxies, log in, click CAPTCHAs, or evade rate limits. `Retry-After` is honored.
 - If a source blocks access or its markup no longer matches the conservative extractor, the parser reports a warning and returns any records it could safely extract; it never manufactures source data. The CLI atomically saves each successful source before starting the next one, so a later failure or interruption does not erase earlier records, and it retains an existing cache when a run returns nothing. When neither source produces data and no previous cache exists, the CLI writes 27 clearly labeled synthetic `mock` records for development only.
 
+## Import the reviewed Polyakov task 1 export
+
+Run these commands from the repository root after creating the local review JSON. The review directory is intentionally git-ignored.
+
+```bash
+npm run db:import:polyakov-review -- --dry-run
+npm run db:import:polyakov-review -- --apply
+```
+
+The first command validates exactly 170 unique task-1 records, distinct source IDs/catalog numbers, and same-host HTTPS source/image URLs without connecting to PostgreSQL. Missing `answer` and `image_url` values are valid and remain `null`. The second command requires an explicit PostgreSQL `DATABASE_URL` in the process environment or `.env`; inspect its host and database before running it. New records are inserted in a single serializable transaction. Re-running identical input is idempotent; changed content for an already imported ID aborts without overwriting it. Existing catalog numbers are preserved and new `Task.catalogNumber` values are allocated above the current maximum; the JSON's original number is retained as source metadata.
+
+Before the first import, regenerate the Prisma client and update only the explicitly selected database schema:
+
+```bash
+npm run db:generate
+npx prisma db push
+```
+
+**Do not run `npx prisma db push` with `DATABASE_URL` unset or unverified.** The Prisma CLI config has a development fallback URL. The importer itself refuses to write without an explicit URL. The importer never sets a task to `PUBLISHED`: all new tasks stay `DRAFT` and their source rights stay `UNKNOWN`, so they do not appear in public catalog queries until someone reviews the rights/content and explicitly changes publication state. `prisma/seed.ts` is untouched and remains author-only.
+
 ## JSON-to-Prisma mapping
 
 The output follows the snake_case DTO requested by the project. `normalizer.prisma_field_mapping()` documents the field mapping. In short:
 
 - `task_number` → `TaskType.number` (official EGE number; remains the official-number search filter)
-- `catalog_number` → `Task.catalogNumber` (stable internal number for one variation; separately searchable)
+- `catalog_number` → retained as `sourceCatalogNumber` in `TaskSource.adapterMetadata`; the importer assigns a new globally unique `Task.catalogNumber` after the current maximum so authored tasks and imported variants never collide. It remains separately searchable from `TaskType.number`.
 - `condition` → `Task.statement`
 - `answer` → server-only `Task.expectedAnswer` and/or source-level `TaskSource.officialAnswer`
 - `source` + `external_id` → `Source.key` + `TaskSource.externalId`
 - `source_task_id`, `variant_label`, `variant_type`, `media_refs` → source attribution / `TaskSource.adapterMetadata` (asset URLs are references only; no files are downloaded)
+- `image_url` → optional `Task.imageUrl`, rendered on the task detail page only when it is a valid HTTPS URL
 - `topic` → `Topic` through `TaskTopic`
 - `easy / medium / hard` → `BASIC / STANDARD / ADVANCED`
-- `solution_draft` → a `DRAFT` `Solution`; never publish without review
-- `raw_html` → optional audit fragment only, not canonical task content
+- `solution_draft` → not imported by this task-1 importer; no draft solution is treated as reviewed
+- `raw_html` → not stored by the importer
 
 The Yandex and Polyakov websites can change their markup. Generic extraction selectors and same-host link discovery are included, but site-specific selectors should only be added after reviewing a current page snapshot and verifying that collection is permitted. Simple HTML tables are retained as pipe-table text so the app can render them as accessible, horizontally scrollable tables. No bypass logic is included.

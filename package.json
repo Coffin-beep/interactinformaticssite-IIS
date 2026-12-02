@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit",
     "db:generate": "prisma generate",
     "db:seed": "prisma db seed",
+    "db:import:polyakov-review": "tsx scripts/import-polyakov-review.ts",
     "postinstall": "prisma generate"
   },
   "dependencies": {

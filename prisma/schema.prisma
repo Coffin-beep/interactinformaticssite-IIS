@@ -175,6 +175,7 @@ model Task {
   taskTypeId     String
   catalogNumber  Int?                  @unique
   statement      String                @db.Text
+  imageUrl       String?               @db.VarChar(2000)
   answerFormat   AnswerFormat          @default(TEXT)
   expectedAnswer String?               @db.Text
   difficulty     Difficulty            @default(STANDARD)
