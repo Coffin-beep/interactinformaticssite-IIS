@@ -51,6 +51,8 @@ function fixturePage(filters: TaskFilters): TaskPageResult {
     page,
     limit,
     topics: fixtureTopics(),
+    catalogNumbers: [...new Set(fixtureTasks.flatMap((task) => task.catalogNumber === null ? [] : [task.catalogNumber]))]
+      .sort((left, right) => left - right),
     source: "fixture",
   };
 }
@@ -66,7 +68,7 @@ export async function listTasks(filters: TaskFilters = {}): Promise<TaskPageResu
   if (filters.difficulty) where.difficulty = toPrismaDifficulty(filters.difficulty);
 
   try {
-    const [rows, total, topicRows] = await Promise.all([
+    const [rows, total, topicRows, catalogNumberRows] = await Promise.all([
       prisma.task.findMany({
         where,
         select: {
@@ -94,6 +96,12 @@ export async function listTasks(filters: TaskFilters = {}): Promise<TaskPageResu
         select: { name: true },
         orderBy: { name: "asc" },
       }),
+      prisma.task.findMany({
+        where: { status: TaskPublicationStatus.PUBLISHED, catalogNumber: { not: null } },
+        select: { catalogNumber: true },
+        distinct: ["catalogNumber"],
+        orderBy: { catalogNumber: "asc" },
+      }),
     ]);
     return {
       tasks: rows.map(toPublicTask),
@@ -101,6 +109,7 @@ export async function listTasks(filters: TaskFilters = {}): Promise<TaskPageResu
       page,
       limit,
       topics: topicRows.map((topic) => topic.name),
+      catalogNumbers: catalogNumberRows.flatMap((row) => row.catalogNumber === null ? [] : [row.catalogNumber]),
       source: "database",
     };
   } catch (error) {

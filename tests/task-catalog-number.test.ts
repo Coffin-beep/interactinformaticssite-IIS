@@ -13,6 +13,7 @@ test("official EGE number and internal catalog number remain separate filters", 
 
     assert.equal(official.total, 1);
     assert.equal(official.tasks[0]?.taskNumber, 1);
+    assert.deepEqual(official.catalogNumbers, Array.from({ length: 27 }, (_, index) => index + 1));
     assert.equal(internal.total, 1);
     assert.equal(internal.tasks[0]?.catalogNumber, 2);
     assert.equal(both.total, 0);

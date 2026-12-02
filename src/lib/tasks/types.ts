@@ -22,6 +22,7 @@ export interface TaskPageResult {
   page: number;
   limit: number;
   topics: string[];
+  catalogNumbers: number[];
   source: "database" | "fixture";
 }
 
