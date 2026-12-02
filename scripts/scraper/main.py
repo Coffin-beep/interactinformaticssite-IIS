@@ -12,12 +12,14 @@ from pathlib import Path
 from typing import Any, Sequence
 
 try:  # Support both direct invocation and package invocation.
+    from .catalog_numbers import assign_catalog_numbers, preserve_catalog_numbers
     from .config import DEFAULT_OUTPUT_FILE, URLS
     from .mock_data import MOCK_TASKS
     from .normalizer import TaskNormalizer
     from .parsers import PolyakovParser, YandexParser
     from .utils import configure_logging, load_checkpoint, save_checkpoint
 except ImportError:  # pragma: no cover - direct `python main.py` invocation
+    from catalog_numbers import assign_catalog_numbers, preserve_catalog_numbers  # type: ignore[no-redef]
     from config import DEFAULT_OUTPUT_FILE, URLS  # type: ignore[no-redef]
     from mock_data import MOCK_TASKS  # type: ignore[no-redef]
     from normalizer import TaskNormalizer  # type: ignore[no-redef]
@@ -43,10 +45,21 @@ def _build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Fetch only the Yandex EGE source.",
     )
-    parser.add_argument(
+    offline_group = parser.add_mutually_exclusive_group()
+    offline_group.add_argument(
         "--offline-mock",
         action="store_true",
         help="Skip network access and write the 27 synthetic development records.",
+    )
+    offline_group.add_argument(
+        "--saved-polyakov-html",
+        type=Path,
+        help="Parse a locally saved Polyakov HTML page without making any network requests.",
+    )
+    parser.add_argument(
+        "--task-number",
+        type=int,
+        help="With --saved-polyakov-html, retain only this official EGE task number (1–27).",
     )
     parser.add_argument(
         "--fresh",
@@ -56,8 +69,8 @@ def _build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--output",
         type=Path,
-        default=DEFAULT_OUTPUT_FILE,
-        help=f"Output JSON path (default: {DEFAULT_OUTPUT_FILE}).",
+        default=None,
+        help=f"Output JSON path (default: {DEFAULT_OUTPUT_FILE}; required with --saved-polyakov-html).",
     )
     parser.add_argument(
         "--log-level",
@@ -169,7 +182,7 @@ def _select_sources(args: argparse.Namespace) -> list[tuple[str, Any]]:
 
 def _write_mock_output(output_path: Path, normalizer: TaskNormalizer) -> list[dict[str, Any]]:
     """Write synthetic demo tasks when there is no source data or prior cache."""
-    records = normalizer.normalize(MOCK_TASKS, source="mock")
+    records = assign_catalog_numbers(normalizer.normalize(MOCK_TASKS, source="mock"))
     _write_tasks_atomic(output_path, records)
     logger.warning(
         "No source records or previous cache were available; wrote %d synthetic mock task(s) to %s",
@@ -179,11 +192,65 @@ def _write_mock_output(output_path: Path, normalizer: TaskNormalizer) -> list[di
     return records
 
 
+def _run_saved_polyakov_html(
+    saved_html_path: Path,
+    output_path: Path,
+    normalizer: TaskNormalizer,
+    task_number: int | None = None,
+) -> int:
+    """Parse a local Polyakov snapshot and merge it without network access."""
+    try:
+        html = saved_html_path.read_text(encoding="utf-8-sig")
+    except (OSError, UnicodeError) as exc:
+        logger.error("Could not read saved Polyakov HTML %s: %s", saved_html_path, exc)
+        return 2
+
+    parser = PolyakovParser(URLS["POLYAKOV_BASE"])
+    try:
+        raw_tasks = parser.parse_html(html, task_number=task_number)
+    except (ValueError, TypeError) as exc:
+        logger.error("Saved Polyakov HTML could not be parsed: %s", exc)
+        return 2
+    if not raw_tasks:
+        logger.warning("Saved Polyakov HTML yielded no supported task variants; output cache was left unchanged")
+        return 1
+
+    normalized = normalizer.normalize(raw_tasks, source=parser.source_key)
+    if not normalized:
+        logger.warning("All saved Polyakov variants failed validation; output cache was left unchanged")
+        return 1
+
+    existing = _load_existing_tasks(output_path)
+    preserve_catalog_numbers(existing, normalized)
+    merged = assign_catalog_numbers(_merge_tasks(existing, normalized))
+    try:
+        _write_tasks_atomic(output_path, merged)
+    except OSError as exc:
+        logger.error("Could not save parsed Polyakov variants to %s: %s", output_path, exc)
+        return 1
+
+    logger.info(
+        "Offline Polyakov import: parsed=%d, catalog_total=%d, official_numbers=%s, output=%s",
+        len(normalized),
+        len(merged),
+        sorted({record["task_number"] for record in normalized}),
+        output_path,
+    )
+    return 0
+
+
 def _run(args: argparse.Namespace) -> int:
     """Run parsers, normalize records, preserve prior data, and report statistics."""
     normalizer = TaskNormalizer()
+    if args.saved_polyakov_html is not None:
+        return _run_saved_polyakov_html(
+            args.saved_polyakov_html,
+            args.output,
+            normalizer,
+            task_number=args.task_number,
+        )
     if args.offline_mock:
-        records = normalizer.normalize(MOCK_TASKS, source="mock")
+        records = assign_catalog_numbers(normalizer.normalize(MOCK_TASKS, source="mock"))
         _write_tasks_atomic(args.output, records)
         logger.info("Offline mock mode wrote %d synthetic records to %s", len(records), args.output)
         return 0
@@ -231,7 +298,8 @@ def _run(args: argparse.Namespace) -> int:
             logger.warning("All returned records from %s failed validation; keeping the existing cache", source_name)
             continue
 
-        merged = _merge_tasks(existing, normalized)
+        preserve_catalog_numbers(existing, normalized)
+        merged = assign_catalog_numbers(_merge_tasks(existing, normalized))
         try:
             # Persist each successful source before fetching the next one. If a
             # later parser is blocked or interrupted, this partial progress stays safe.
@@ -283,7 +351,18 @@ def main(argv: Sequence[str] | None = None) -> int:
     Returns:
         Process exit code.
     """
-    args = _build_parser().parse_args(argv)
+    cli_parser = _build_parser()
+    args = cli_parser.parse_args(argv)
+    if args.task_number is not None:
+        if args.saved_polyakov_html is None:
+            cli_parser.error("--task-number can only be used with --saved-polyakov-html")
+        if not 1 <= args.task_number <= 27:
+            cli_parser.error("--task-number must be between 1 and 27")
+    if args.saved_polyakov_html is not None and (args.polyakov_only or args.yandex_only):
+        cli_parser.error("--saved-polyakov-html cannot be combined with live source flags")
+    if args.saved_polyakov_html is not None and args.output is None:
+        cli_parser.error("--output is required with --saved-polyakov-html; choose a review path outside tracked fixtures")
+    args.output = args.output or DEFAULT_OUTPUT_FILE
     configure_logging(args.log_level)
     try:
         return _run(args)

@@ -3,7 +3,10 @@ export type AnswerFormat = "TEXT" | "INTEGER" | "DECIMAL" | "CODE";
 
 export interface PublicTask {
   id: string;
+  /** Official EGE task type number (1–27), independent from the catalog number. */
   taskNumber: number;
+  /** Unique internal identifier for this task variation in the practice catalog. */
+  catalogNumber: number | null;
   topic: string | null;
   topics: string[];
   difficulty: Difficulty;
@@ -19,11 +22,13 @@ export interface TaskPageResult {
   page: number;
   limit: number;
   topics: string[];
+  catalogNumbers: number[];
   source: "database" | "fixture";
 }
 
 export interface TaskFilters {
   taskNumber?: number;
+  catalogNumber?: number;
   topic?: string;
   difficulty?: Difficulty;
   page?: number;

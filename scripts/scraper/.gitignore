@@ -4,3 +4,5 @@ __pycache__/
 .env
 checkpoints.json
 checkpoints.json.tmp
+# User-supplied source reviews may contain copyrighted task text; keep them local.
+data/review/

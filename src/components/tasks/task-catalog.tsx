@@ -1,19 +1,32 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { BookOpenCheck, ChevronLeft, ChevronRight, RotateCcw, Search, SlidersHorizontal, TriangleAlert } from "lucide-react";
+import { BookOpenCheck, ChevronLeft, ChevronRight, Hash, Layers3, RotateCcw, Search, SlidersHorizontal, TriangleAlert } from "lucide-react";
 import { TaskCard } from "@/components/tasks/task-card";
 import { TaskCardSkeleton } from "@/components/tasks/task-card-skeleton";
+import { FilterSelect } from "@/components/tasks/filter-select";
 import { Button, buttonClassName } from "@/components/ui/button";
 import type { Difficulty, TaskPageResult } from "@/lib/tasks/types";
 
 const TASK_NUMBERS = Array.from({ length: 27 }, (_, index) => index + 1);
-const DIFFICULTIES: Array<{ value: Difficulty | ""; label: string }> = [
-  { value: "", label: "Любая сложность" },
+const DIFFICULTIES: Array<{ value: Difficulty; label: string }> = [
   { value: "easy", label: "Базовый уровень" },
   { value: "medium", label: "Средний уровень" },
   { value: "hard", label: "Продвинутый уровень" },
 ];
+
+function formatCount(count: number, one: string, few: string, many: string): string {
+  const lastTwoDigits = count % 100;
+  const lastDigit = count % 10;
+  const unit = lastTwoDigits >= 11 && lastTwoDigits <= 14
+    ? many
+    : lastDigit === 1
+      ? one
+      : lastDigit >= 2 && lastDigit <= 4
+        ? few
+        : many;
+  return `${count} ${unit}`;
+}
 
 interface TaskCatalogProps {
   initialData: TaskPageResult;
@@ -27,6 +40,7 @@ function scrollToTop() {
 export function TaskCatalog({ initialData }: TaskCatalogProps) {
   const [data, setData] = useState(initialData);
   const [taskNumber, setTaskNumber] = useState("");
+  const [catalogNumber, setCatalogNumber] = useState("");
   const [topic, setTopic] = useState("");
   const [difficulty, setDifficulty] = useState<Difficulty | "">("");
   const [page, setPage] = useState(1);
@@ -37,10 +51,11 @@ export function TaskCatalog({ initialData }: TaskCatalogProps) {
   const query = useMemo(() => {
     const params = new URLSearchParams({ page: String(page), limit: "12" });
     if (taskNumber) params.set("taskNumber", taskNumber);
+    if (catalogNumber) params.set("catalogNumber", catalogNumber);
     if (topic) params.set("topic", topic);
     if (difficulty) params.set("difficulty", difficulty);
     return params.toString();
-  }, [taskNumber, topic, difficulty, page]);
+  }, [taskNumber, catalogNumber, topic, difficulty, page]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -72,6 +87,7 @@ export function TaskCatalog({ initialData }: TaskCatalogProps) {
 
   function resetFilters() {
     setTaskNumber("");
+    setCatalogNumber("");
     setTopic("");
     setDifficulty("");
     setPage(1);
@@ -85,7 +101,7 @@ export function TaskCatalog({ initialData }: TaskCatalogProps) {
             <BookOpenCheck aria-hidden="true" className="size-4" /> Библиотека практики
           </p>
           <h1 id="catalog-heading" className="mt-3 text-3xl font-bold tracking-[-.035em] text-white sm:text-4xl">Каталог заданий</h1>
-          <p className="mt-2 max-w-xl text-sm leading-6 text-slate-400">Выберите номер, тему и уровень сложности — каталог подстроится под ваш план подготовки.</p>
+          <p className="mt-2 max-w-xl text-sm leading-6 text-slate-400">Ищите по официальному номеру ЕГЭ или внутреннему номеру варианта, теме и уровню сложности.</p>
         </div>
         <div className="flex items-center gap-4 rounded-2xl border border-white/[.08] bg-gradient-to-br from-white/[.055] to-white/[.02] px-4 py-3 shadow-soft">
           <span aria-hidden="true" className="grid size-10 place-items-center rounded-xl border border-cyan-200/10 bg-cyan-200/[.07] text-cyan-100">
@@ -110,7 +126,7 @@ export function TaskCatalog({ initialData }: TaskCatalogProps) {
         </div>
       )}
 
-      <div className="mb-7 rounded-[1.7rem] border border-white/[.08] bg-gradient-to-br from-panel/95 via-panel/85 to-panel/65 p-4 shadow-soft backdrop-blur-xl sm:p-5">
+      <div className="relative z-20 mb-7 rounded-[1.7rem] border border-white/[.08] bg-gradient-to-br from-panel/95 via-panel/85 to-panel/65 p-4 shadow-soft backdrop-blur-xl sm:p-5">
         <div className="mb-4 flex items-center justify-between gap-4 border-b border-white/[.07] pb-4">
           <div className="flex items-center gap-3">
             <span className="grid size-9 place-items-center rounded-xl border border-violet-200/10 bg-violet-300/[.07] text-violet-100">
@@ -121,29 +137,49 @@ export function TaskCatalog({ initialData }: TaskCatalogProps) {
               <p className="mt-0.5 text-xs text-slate-400">Сузьте каталог по удобным параметрам</p>
             </div>
           </div>
-          <span aria-hidden="true" className="hidden rounded-full border border-white/[.08] bg-white/[.03] px-3 py-1.5 text-[10px] font-semibold uppercase tracking-[.13em] text-slate-400 sm:inline-flex">3 фильтра</span>
+          <span aria-hidden="true" className="hidden rounded-full border border-white/[.08] bg-white/[.03] px-3 py-1.5 text-[10px] font-semibold uppercase tracking-[.13em] text-slate-400 sm:inline-flex">4 фильтра</span>
         </div>
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[1fr_1.3fr_1fr_auto]">
-          <label className="block">
-            <span className="mb-2 block text-xs font-semibold text-slate-400">Номер задания</span>
-            <select value={taskNumber} onChange={(event) => { setTaskNumber(event.target.value); setPage(1); }} className="min-h-11 w-full rounded-xl border border-white/[.1] bg-ink px-3 text-sm text-white">
-              <option value="">Все номера</option>
-              {TASK_NUMBERS.map((number) => <option key={number} value={number}>Задание {number}</option>)}
-            </select>
-          </label>
-          <label className="block">
-            <span className="mb-2 block text-xs font-semibold text-slate-400">Тема</span>
-            <select value={topic} onChange={(event) => { setTopic(event.target.value); setPage(1); }} className="min-h-11 w-full rounded-xl border border-white/[.1] bg-ink px-3 text-sm text-white">
-              <option value="">Все темы</option>
-              {data.topics.map((item) => <option key={item} value={item}>{item}</option>)}
-            </select>
-          </label>
-          <label className="block">
-            <span className="mb-2 block text-xs font-semibold text-slate-400">Сложность</span>
-            <select value={difficulty} onChange={(event) => { setDifficulty(event.target.value as Difficulty | ""); setPage(1); }} className="min-h-11 w-full rounded-xl border border-white/[.1] bg-ink px-3 text-sm text-white">
-              {DIFFICULTIES.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
-            </select>
-          </label>
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[0.85fr_0.85fr_1.3fr_1fr_auto]">
+          <FilterSelect
+            label="Официальный номер ЕГЭ"
+            options={TASK_NUMBERS.map((number) => ({ value: String(number), label: `Задание ${number}` }))}
+            value={taskNumber}
+            onChange={(value) => { setTaskNumber(value); setPage(1); }}
+            emptyLabel="Все номера"
+            countLabel={formatCount(TASK_NUMBERS.length, "номер", "номера", "номеров")}
+            icon={BookOpenCheck}
+            searchPlaceholder="Найти задание…"
+          />
+          <FilterSelect
+            label="Внутренний номер"
+            options={data.catalogNumbers.map((number) => ({ value: String(number), label: `Вариант № ${number}` }))}
+            value={catalogNumber}
+            onChange={(value) => { setCatalogNumber(value); setPage(1); }}
+            emptyLabel="Все варианты"
+            countLabel={formatCount(data.catalogNumbers.length, "вариант", "варианта", "вариантов")}
+            icon={Hash}
+            searchPlaceholder="Найти номер варианта…"
+          />
+          <FilterSelect
+            label="Тема"
+            options={data.topics.map((item) => ({ value: item, label: item }))}
+            value={topic}
+            onChange={(value) => { setTopic(value); setPage(1); }}
+            emptyLabel="Все темы"
+            countLabel={formatCount(data.topics.length, "тема", "темы", "тем")}
+            icon={Layers3}
+            searchPlaceholder="Найти тему…"
+          />
+          <FilterSelect
+            label="Сложность"
+            options={DIFFICULTIES.map((item) => ({ value: item.value, label: item.label }))}
+            value={difficulty}
+            onChange={(value) => { setDifficulty(value as Difficulty | ""); setPage(1); }}
+            emptyLabel="Любая сложность"
+            countLabel={formatCount(DIFFICULTIES.length, "уровень", "уровня", "уровней")}
+            icon={SlidersHorizontal}
+            searchPlaceholder="Найти уровень…"
+          />
           <div className="flex items-end">
             <button type="button" onClick={resetFilters} className={buttonClassName({ variant: "ghost", size: "md", className: "w-full sm:w-auto" })}>
               <RotateCcw aria-hidden="true" className="size-4" /> Сбросить

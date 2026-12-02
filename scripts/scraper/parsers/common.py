@@ -197,7 +197,7 @@ def _html_table_to_markdown(table: Tag) -> str:
     return f"{caption_text}\n\n{markdown}" if caption_text else markdown
 
 
-def _tag_text(tag: Tag) -> str:
+def html_fragment_to_text(tag: Tag) -> str:
     """Read visible text and preserve HTML tables in a renderable text format."""
     fragment = BeautifulSoup(str(tag), "html.parser")
     for unwanted in fragment.find_all(
@@ -208,6 +208,11 @@ def _tag_text(tag: Tag) -> str:
         if table.parent is not None:
             table.replace_with(NavigableString(f"\n{_html_table_to_markdown(table)}\n"))
     return normalize_whitespace(fragment.get_text("\n", strip=True))
+
+
+def _tag_text(tag: Tag) -> str:
+    """Internal alias retained for the generic candidate extractor."""
+    return html_fragment_to_text(tag)
 
 
 def _candidate_score(tag: Tag, text: str) -> int:

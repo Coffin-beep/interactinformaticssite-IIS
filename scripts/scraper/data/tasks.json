@@ -2,6 +2,7 @@
   {
     "source": "mock",
     "external_id": "mock:ege:01",
+    "catalog_number": 1,
     "task_number": 1,
     "topic": "Анализ и моделирование",
     "difficulty": "easy",
@@ -14,6 +15,7 @@
   {
     "source": "mock",
     "external_id": "mock:ege:02",
+    "catalog_number": 2,
     "task_number": 2,
     "topic": "Логические выражения",
     "difficulty": "easy",
@@ -26,6 +28,7 @@
   {
     "source": "mock",
     "external_id": "mock:ege:03",
+    "catalog_number": 3,
     "task_number": 3,
     "topic": "Базы данных",
     "difficulty": "easy",
@@ -38,6 +41,7 @@
   {
     "source": "mock",
     "external_id": "mock:ege:04",
+    "catalog_number": 4,
     "task_number": 4,
     "topic": "Кодирование и системы счисления",
     "difficulty": "easy",
@@ -50,6 +54,7 @@
   {
     "source": "mock",
     "external_id": "mock:ege:05",
+    "catalog_number": 5,
     "task_number": 5,
     "topic": "Анализ алгоритмов",
     "difficulty": "easy",
@@ -62,6 +67,7 @@
   {
     "source": "mock",
     "external_id": "mock:ege:06",
+    "catalog_number": 6,
     "task_number": 6,
     "topic": "Программирование",
     "difficulty": "easy",
@@ -74,6 +80,7 @@
   {
     "source": "mock",
     "external_id": "mock:ege:07",
+    "catalog_number": 7,
     "task_number": 7,
     "topic": "Кодирование информации",
     "difficulty": "easy",
@@ -86,6 +93,7 @@
   {
     "source": "mock",
     "external_id": "mock:ege:08",
+    "catalog_number": 8,
     "task_number": 8,
     "topic": "Комбинаторика и теория вероятностей",
     "difficulty": "easy",
@@ -98,6 +106,7 @@
   {
     "source": "mock",
     "external_id": "mock:ege:09",
+    "catalog_number": 9,
     "task_number": 9,
     "topic": "Электронные таблицы",
     "difficulty": "easy",
@@ -110,6 +119,7 @@
   {
     "source": "mock",
     "external_id": "mock:ege:10",
+    "catalog_number": 10,
     "task_number": 10,
     "topic": "Поиск информации в файловой системе",
     "difficulty": "easy",
@@ -122,6 +132,7 @@
   {
     "source": "mock",
     "external_id": "mock:ege:11",
+    "catalog_number": 11,
     "task_number": 11,
     "topic": "Кодирование чисел",
     "difficulty": "medium",
@@ -134,6 +145,7 @@
   {
     "source": "mock",
     "external_id": "mock:ege:12",
+    "catalog_number": 12,
     "task_number": 12,
     "topic": "Алгоритмы для исполнителей",
     "difficulty": "medium",
@@ -146,6 +158,7 @@
   {
     "source": "mock",
     "external_id": "mock:ege:13",
+    "catalog_number": 13,
     "task_number": 13,
     "topic": "Информационный объём сообщений",
     "difficulty": "medium",
@@ -158,6 +171,7 @@
   {
     "source": "mock",
     "external_id": "mock:ege:14",
+    "catalog_number": 14,
     "task_number": 14,
     "topic": "Измерение информации и скорость передачи данных",
     "difficulty": "medium",
@@ -170,6 +184,7 @@
   {
     "source": "mock",
     "external_id": "mock:ege:15",
+    "catalog_number": 15,
     "task_number": 15,
     "topic": "Алгоритмы с ветвлением",
     "difficulty": "medium",
@@ -182,6 +197,7 @@
   {
     "source": "mock",
     "external_id": "mock:ege:16",
+    "catalog_number": 16,
     "task_number": 16,
     "topic": "Рекурсивные алгоритмы",
     "difficulty": "medium",
@@ -194,6 +210,7 @@
   {
     "source": "mock",
     "external_id": "mock:ege:17",
+    "catalog_number": 17,
     "task_number": 17,
     "topic": "Программирование: циклы и массивы",
     "difficulty": "medium",
@@ -206,6 +223,7 @@
   {
     "source": "mock",
     "external_id": "mock:ege:18",
+    "catalog_number": 18,
     "task_number": 18,
     "topic": "Файловая система",
     "difficulty": "medium",
@@ -218,6 +236,7 @@
   {
     "source": "mock",
     "external_id": "mock:ege:19",
+    "catalog_number": 19,
     "task_number": 19,
     "topic": "Электронные таблицы: диаграммы и графики",
     "difficulty": "medium",
@@ -230,6 +249,7 @@
   {
     "source": "mock",
     "external_id": "mock:ege:20",
+    "catalog_number": 20,
     "task_number": 20,
     "topic": "Моделирование и перебор параметров",
     "difficulty": "medium",
@@ -242,6 +262,7 @@
   {
     "source": "mock",
     "external_id": "mock:ege:21",
+    "catalog_number": 21,
     "task_number": 21,
     "topic": "Анализ программ",
     "difficulty": "hard",
@@ -254,6 +275,7 @@
   {
     "source": "mock",
     "external_id": "mock:ege:22",
+    "catalog_number": 22,
     "task_number": 22,
     "topic": "Алгоритмы обработки данных",
     "difficulty": "hard",
@@ -266,6 +288,7 @@
   {
     "source": "mock",
     "external_id": "mock:ege:23",
+    "catalog_number": 23,
     "task_number": 23,
     "topic": "Программирование: строки и символы",
     "difficulty": "hard",
@@ -278,6 +301,7 @@
   {
     "source": "mock",
     "external_id": "mock:ege:24",
+    "catalog_number": 24,
     "task_number": 24,
     "topic": "Обработка числовой информации: массивы и сортировка",
     "difficulty": "hard",
@@ -290,6 +314,7 @@
   {
     "source": "mock",
     "external_id": "mock:ege:25",
+    "catalog_number": 25,
     "task_number": 25,
     "topic": "Программирование: функции и рекурсия",
     "difficulty": "hard",
@@ -302,6 +327,7 @@
   {
     "source": "mock",
     "external_id": "mock:ege:26",
+    "catalog_number": 26,
     "task_number": 26,
     "topic": "Обработка данных: перебор и оптимизация",
     "difficulty": "hard",
@@ -314,6 +340,7 @@
   {
     "source": "mock",
     "external_id": "mock:ege:27",
+    "catalog_number": 27,
     "task_number": 27,
     "topic": "Программирование: оптимальный алгоритм",
     "difficulty": "hard",
