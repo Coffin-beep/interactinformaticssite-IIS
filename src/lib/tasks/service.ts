@@ -6,6 +6,7 @@ import type { Difficulty, HomeStats, PublicTask, TaskFilters, TaskPageResult } f
 
 function toPublicTask(task: {
   id: string;
+  catalogNumber: number | null;
   taskType: { number: number };
   difficulty: PrismaDifficulty;
   statement: string;
@@ -18,6 +19,7 @@ function toPublicTask(task: {
   return {
     id: task.id,
     taskNumber: task.taskType.number,
+    catalogNumber: task.catalogNumber,
     topic: topics[0] ?? null,
     topics,
     difficulty: toUiDifficulty(task.difficulty),
@@ -32,6 +34,7 @@ function matchesFilters(
   filters: TaskFilters,
 ): boolean {
   if (filters.taskNumber && task.taskNumber !== filters.taskNumber) return false;
+  if (filters.catalogNumber && task.catalogNumber !== filters.catalogNumber) return false;
   if (filters.topic && !task.topics.includes(filters.topic)) return false;
   if (filters.difficulty && task.difficulty !== filters.difficulty) return false;
   return true;
@@ -58,6 +61,7 @@ export async function listTasks(filters: TaskFilters = {}): Promise<TaskPageResu
   const limit = Math.max(1, Math.min(50, filters.limit ?? 12));
   const where: Prisma.TaskWhereInput = { status: TaskPublicationStatus.PUBLISHED };
   if (filters.taskNumber) where.taskType = { number: filters.taskNumber };
+  if (filters.catalogNumber) where.catalogNumber = filters.catalogNumber;
   if (filters.topic) where.topicLinks = { some: { topic: { name: filters.topic } } };
   if (filters.difficulty) where.difficulty = toPrismaDifficulty(filters.difficulty);
 
@@ -67,6 +71,7 @@ export async function listTasks(filters: TaskFilters = {}): Promise<TaskPageResu
         where,
         select: {
           id: true,
+          catalogNumber: true,
           statement: true,
           difficulty: true,
           answerFormat: true,
@@ -74,7 +79,12 @@ export async function listTasks(filters: TaskFilters = {}): Promise<TaskPageResu
           topicLinks: { select: { topic: { select: { name: true } } } },
           sourceRecords: { select: { source: { select: { key: true } } } },
         },
-        orderBy: [{ taskType: { number: "asc" } }, { createdAt: "desc" }, { id: "asc" }],
+        orderBy: [
+          { taskType: { number: "asc" } },
+          { catalogNumber: "asc" },
+          { createdAt: "desc" },
+          { id: "asc" },
+        ],
         skip: (page - 1) * limit,
         take: limit,
       }),
@@ -125,6 +135,7 @@ export async function getPublicTaskById(id: string): Promise<TaskDetail | null> 
 
       select: {
         id: true,
+        catalogNumber: true,
         statement: true,
         difficulty: true,
         answerFormat: true,

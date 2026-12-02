@@ -64,8 +64,13 @@ export default async function TaskDetailPage({ params, searchParams }: TaskRoute
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 <span className="inline-flex items-center gap-1.5 rounded-full border border-white/[.09] bg-white/[.035] px-3 py-1.5 text-xs font-bold text-slate-300">
-                  <Hash aria-hidden="true" className="size-3.5 text-violet-200" /> № {task.taskNumber}
+                  <Hash aria-hidden="true" className="size-3.5 text-violet-200" /> ЕГЭ № {task.taskNumber}
                 </span>
+                {task.catalogNumber !== null && (
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-violet-200/15 bg-violet-200/[.06] px-3 py-1.5 text-xs font-medium text-violet-100">
+                    <Hash aria-hidden="true" className="size-3.5" /> Внутренний № {task.catalogNumber}
+                  </span>
+                )}
                 <DifficultyBadge difficulty={task.difficulty} />
                 {task.topic && <span className="rounded-full border border-cyan-200/15 bg-cyan-200/[.06] px-3 py-1.5 text-xs font-medium text-cyan-100">{task.topic}</span>}
               </div>

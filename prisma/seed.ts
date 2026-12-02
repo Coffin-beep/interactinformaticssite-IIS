@@ -22,6 +22,7 @@ const prisma = new PrismaClient({ adapter: new PrismaPg(pool) });
 interface SeedTask {
   source: string;
   external_id: string;
+  catalog_number: number;
   task_number: number;
   topic: string | null;
   difficulty: "easy" | "medium" | "hard";
@@ -99,9 +100,10 @@ async function readTasks(): Promise<SeedTask[]> {
     throw new Error("The authored task catalog must contain one task for each number from 1 to 27.");
   }
 
-  return records.map((record) => ({
+  return records.map((record, index) => ({
     source: record.source,
     external_id: record.external_id,
+    catalog_number: index + 1,
     task_number: record.task_number,
     topic: record.topic,
     difficulty: record.difficulty,
@@ -183,6 +185,7 @@ async function main(): Promise<void> {
       });
       const taskData = {
         taskTypeId: taskType.id,
+        catalogNumber: record.catalog_number,
         statement: record.condition,
         expectedAnswer: record.answer,
         answerFormat: toAnswerFormat(record.answer, record.condition),

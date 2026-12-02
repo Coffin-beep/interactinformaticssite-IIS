@@ -23,9 +23,10 @@ function answerFormat(answer: string | null, condition: string): AnswerFormat {
 
 export const fixtureTasks: Array<PublicTask & { answer: string | null; solutionDraft: string | null; source: string }> = authoredTasks
   .filter((task) => task.source === "original")
-  .map((task) => ({
+  .map((task, index) => ({
     id: task.external_id,
     taskNumber: task.task_number,
+    catalogNumber: index + 1,
     topic: task.topic,
     topics: task.topic ? [task.topic] : [],
     difficulty: task.difficulty,

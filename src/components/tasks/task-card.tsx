@@ -24,6 +24,11 @@ export function TaskCard({ task }: { task: PublicTask }) {
           <span>
             <span className="block text-[10px] font-bold uppercase tracking-[.16em] text-slate-500">Задание ЕГЭ</span>
             <span className="mt-1 block text-sm font-semibold text-slate-100">Номер {task.taskNumber}</span>
+            {task.catalogNumber !== null && (
+              <span className="mt-1 block text-[10px] font-medium text-slate-500">
+                Внутренний №{task.catalogNumber}
+              </span>
+            )}
           </span>
         </div>
         <div className="flex flex-col items-end gap-2">
@@ -47,7 +52,9 @@ export function TaskCard({ task }: { task: PublicTask }) {
 
       <Link
         href={`/tasks/${encodeURIComponent(task.id)}`}
-        aria-label={`Открыть задание ${task.taskNumber}${task.topic ? ` по теме ${task.topic}` : ""}`}
+        aria-label={
+          `Открыть задание ЕГЭ ${task.taskNumber}${task.catalogNumber !== null ? `, внутренний номер ${task.catalogNumber}` : ""}${task.topic ? ` по теме ${task.topic}` : ""}`
+        }
         className="mt-5 inline-flex min-h-11 items-center justify-between gap-3 rounded-xl border border-white/[.09] bg-slate-950/25 px-4 text-sm font-semibold text-white transition hover:border-cyan-100/25 hover:bg-cyan-100/[.07] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300"
       >
         Решать задание

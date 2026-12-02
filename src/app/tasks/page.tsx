@@ -6,7 +6,7 @@ export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Каталог заданий",
-  description: "Каталог задач для подготовки к ЕГЭ по информатике: фильтры по номеру, теме и уровню сложности.",
+  description: "Каталог задач для подготовки к ЕГЭ по информатике: поиск по официальному и внутреннему номеру, теме и уровню сложности.",
 };
 
 export default async function TasksPage() {

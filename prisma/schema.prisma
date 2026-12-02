@@ -173,6 +173,7 @@ model Topic {
 model Task {
   id             String                @id @default(cuid())
   taskTypeId     String
+  catalogNumber  Int?                  @unique
   statement      String                @db.Text
   answerFormat   AnswerFormat          @default(TEXT)
   expectedAnswer String?               @db.Text

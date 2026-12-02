@@ -14,6 +14,19 @@ logger = logging.getLogger(__name__)
 DifficultyValue = Literal["easy", "medium", "hard"]
 
 
+class TaskMediaReference(BaseModel):
+    """A source-side asset reference; the scraper records it but never downloads it."""
+
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    kind: Literal["image", "file"] = "image"
+    filename: str = Field(min_length=1, max_length=255)
+    saved_path: str = Field(min_length=1, max_length=2000)
+    source_path: str = Field(min_length=1, max_length=2000)
+    source_url: str = Field(max_length=2000)
+    alt: str | None = Field(default=None, max_length=500)
+
+
 class NormalizedTask(BaseModel):
     """Validated, source-attributed task record written to the JSON interchange file."""
 
@@ -21,8 +34,15 @@ class NormalizedTask(BaseModel):
 
     source: str = Field(min_length=1, max_length=100)
     external_id: str = Field(min_length=1, max_length=2000)
+    source_task_id: str | None = Field(default=None, max_length=200)
+    source_page_url: str | None = Field(default=None, max_length=2000)
+    catalog_number: int | None = Field(default=None, ge=1)
     task_number: int = Field(ge=1, le=27)
     topic: str | None = Field(default=None, max_length=250)
+    variant_label: str | None = Field(default=None, max_length=300)
+    variant_type: str | None = Field(default=None, max_length=120)
+    image_url: str | None = Field(default=None, max_length=2000)
+    media_refs: list[TaskMediaReference] = Field(default_factory=list, max_length=30)
     difficulty: DifficultyValue = "medium"
     condition: str = Field(min_length=1, max_length=100_000)
     answer: str | None = Field(default=None, max_length=10_000)
@@ -134,11 +154,27 @@ class TaskNormalizer:
             else:
                 parsed_at = datetime.now(timezone.utc)
 
+            catalog_number = raw.get("catalog_number")
+            if isinstance(catalog_number, str) and catalog_number.strip().isdigit():
+                catalog_number = int(catalog_number.strip())
+            if isinstance(catalog_number, bool) or not isinstance(catalog_number, int) or catalog_number < 1:
+                catalog_number = None
+            media_refs = raw.get("media_refs")
+            if not isinstance(media_refs, list):
+                media_refs = []
+
             candidate = {
                 "source": _string_or_none(raw.get("source")) or source,
                 "external_id": external_id,
+                "source_task_id": _string_or_none(raw.get("source_task_id")),
+                "source_page_url": _string_or_none(raw.get("source_page_url")),
+                "catalog_number": catalog_number,
                 "task_number": task_number,
                 "topic": _string_or_none(raw.get("topic")),
+                "variant_label": _string_or_none(raw.get("variant_label")),
+                "variant_type": _string_or_none(raw.get("variant_type")),
+                "image_url": _string_or_none(raw.get("image_url")),
+                "media_refs": media_refs,
                 "difficulty": difficulty,
                 "condition": condition,
                 "answer": _string_or_none(raw.get("answer")),
@@ -174,8 +210,13 @@ def prisma_field_mapping() -> dict[str, str]:
     return {
         "source": "Source.key / TaskSource.sourceId",
         "external_id": "TaskSource.externalId",
-        "task_number": "TaskType.number",
+        "source_task_id": "TaskSource.externalId (source-specific display ID)",
+        "source_page_url": "TaskSource.canonicalUrl",
+        "catalog_number": "Task.catalogNumber (internal; independent of TaskType.number)",
+        "task_number": "TaskType.number (official EGE task number)",
         "topic": "Topic.name (through TaskTopic)",
+        "variant_label / variant_type": "TaskSource.adapterMetadata",
+        "image_url / media_refs": "TaskSource.adapterMetadata (source asset references; not downloaded)",
         "difficulty": "Task.difficulty: easy→BASIC, medium→STANDARD, hard→ADVANCED",
         "condition": "Task.statement",
         "answer": "Task.expectedAnswer and/or TaskSource.officialAnswer",

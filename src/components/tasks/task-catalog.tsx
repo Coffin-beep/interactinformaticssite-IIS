@@ -27,6 +27,7 @@ function scrollToTop() {
 export function TaskCatalog({ initialData }: TaskCatalogProps) {
   const [data, setData] = useState(initialData);
   const [taskNumber, setTaskNumber] = useState("");
+  const [catalogNumber, setCatalogNumber] = useState("");
   const [topic, setTopic] = useState("");
   const [difficulty, setDifficulty] = useState<Difficulty | "">("");
   const [page, setPage] = useState(1);
@@ -37,10 +38,11 @@ export function TaskCatalog({ initialData }: TaskCatalogProps) {
   const query = useMemo(() => {
     const params = new URLSearchParams({ page: String(page), limit: "12" });
     if (taskNumber) params.set("taskNumber", taskNumber);
+    if (catalogNumber) params.set("catalogNumber", catalogNumber);
     if (topic) params.set("topic", topic);
     if (difficulty) params.set("difficulty", difficulty);
     return params.toString();
-  }, [taskNumber, topic, difficulty, page]);
+  }, [taskNumber, catalogNumber, topic, difficulty, page]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -72,6 +74,7 @@ export function TaskCatalog({ initialData }: TaskCatalogProps) {
 
   function resetFilters() {
     setTaskNumber("");
+    setCatalogNumber("");
     setTopic("");
     setDifficulty("");
     setPage(1);
@@ -85,7 +88,7 @@ export function TaskCatalog({ initialData }: TaskCatalogProps) {
             <BookOpenCheck aria-hidden="true" className="size-4" /> Библиотека практики
           </p>
           <h1 id="catalog-heading" className="mt-3 text-3xl font-bold tracking-[-.035em] text-white sm:text-4xl">Каталог заданий</h1>
-          <p className="mt-2 max-w-xl text-sm leading-6 text-slate-400">Выберите номер, тему и уровень сложности — каталог подстроится под ваш план подготовки.</p>
+          <p className="mt-2 max-w-xl text-sm leading-6 text-slate-400">Ищите по официальному номеру ЕГЭ или внутреннему номеру варианта, теме и уровню сложности.</p>
         </div>
         <div className="flex items-center gap-4 rounded-2xl border border-white/[.08] bg-gradient-to-br from-white/[.055] to-white/[.02] px-4 py-3 shadow-soft">
           <span aria-hidden="true" className="grid size-10 place-items-center rounded-xl border border-cyan-200/10 bg-cyan-200/[.07] text-cyan-100">
@@ -121,15 +124,29 @@ export function TaskCatalog({ initialData }: TaskCatalogProps) {
               <p className="mt-0.5 text-xs text-slate-400">Сузьте каталог по удобным параметрам</p>
             </div>
           </div>
-          <span aria-hidden="true" className="hidden rounded-full border border-white/[.08] bg-white/[.03] px-3 py-1.5 text-[10px] font-semibold uppercase tracking-[.13em] text-slate-400 sm:inline-flex">3 фильтра</span>
+          <span aria-hidden="true" className="hidden rounded-full border border-white/[.08] bg-white/[.03] px-3 py-1.5 text-[10px] font-semibold uppercase tracking-[.13em] text-slate-400 sm:inline-flex">4 фильтра</span>
         </div>
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[1fr_1.3fr_1fr_auto]">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[0.85fr_0.85fr_1.3fr_1fr_auto]">
           <label className="block">
-            <span className="mb-2 block text-xs font-semibold text-slate-400">Номер задания</span>
+            <span className="mb-2 block text-xs font-semibold text-slate-400">Официальный номер ЕГЭ</span>
             <select value={taskNumber} onChange={(event) => { setTaskNumber(event.target.value); setPage(1); }} className="min-h-11 w-full rounded-xl border border-white/[.1] bg-ink px-3 text-sm text-white">
               <option value="">Все номера</option>
               {TASK_NUMBERS.map((number) => <option key={number} value={number}>Задание {number}</option>)}
             </select>
+          </label>
+          <label className="block">
+            <span className="mb-2 block text-xs font-semibold text-slate-400">Внутренний номер</span>
+            <input
+              type="number"
+              min="1"
+              step="1"
+              inputMode="numeric"
+              value={catalogNumber}
+              onChange={(event) => { setCatalogNumber(event.target.value); setPage(1); }}
+              placeholder="Например, 104"
+              aria-label="Внутренний номер варианта"
+              className="min-h-11 w-full rounded-xl border border-white/[.1] bg-ink px-3 text-sm text-white placeholder:text-slate-600"
+            />
           </label>
           <label className="block">
             <span className="mb-2 block text-xs font-semibold text-slate-400">Тема</span>
