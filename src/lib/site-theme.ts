@@ -109,6 +109,32 @@ export const SITE_THEMES = [
       "--theme-button-shadow": "163 230 53",
     },
   },
+  {
+    id: "sakura",
+    name: "Сакура",
+    description: "Сливовый фон с розовыми и лавандовыми акцентами",
+    swatches: ["#120d18", "#22182d", "#f472b6", "#c4b5fd"],
+    auroraColors: ["#f0abfc", "#fb7185"],
+    variables: {
+      ...commonVariables,
+      "--ink": "18 13 24",
+      "--panel": "34 24 45",
+      "--panel-soft": "48 34 61",
+      "--accent": "244 114 182",
+      "--cyan": "196 181 253",
+      "--theme-glow-one": "244 114 182",
+      "--theme-glow-two": "168 85 247",
+      "--theme-glow-three": "196 181 253",
+      "--theme-focus": "244 114 182",
+      "--theme-button-start": "131 24 67",
+      "--theme-button-mid": "157 23 77",
+      "--theme-button-end": "107 33 168",
+      "--theme-button-disabled-start": "112 26 62",
+      "--theme-button-disabled-mid": "122 31 88",
+      "--theme-button-disabled-end": "76 29 105",
+      "--theme-button-shadow": "244 114 182",
+    },
+  },
 ] as const;
 
 export type SiteTheme = (typeof SITE_THEMES)[number]["id"];

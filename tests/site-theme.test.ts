@@ -20,9 +20,11 @@ function contrastWithWhite(value: string): number {
 test("site themes expose distinct palettes and a safe default for unknown values", () => {
   const ids = SITE_THEMES.map((theme) => theme.id);
   assert.equal(new Set(ids).size, ids.length);
-  assert.equal(ids.length, 4);
+  assert.equal(ids.length, 5);
   assert.ok(SITE_THEMES.every((theme) => theme.swatches.length === 4));
   assert.equal(parseSiteTheme("ocean"), "ocean");
+  assert.equal(parseSiteTheme("sakura"), "sakura");
+  assert.equal(getSiteThemeVariables("sakura")["--accent"], "244 114 182");
   assert.equal(parseSiteTheme("not-a-theme"), DEFAULT_SITE_THEME);
   assert.equal(parseSiteTheme(undefined), DEFAULT_SITE_THEME);
   assert.equal(getSiteThemeVariables("ocean")["--accent"], "56 189 248");
