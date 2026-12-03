@@ -97,6 +97,19 @@ export default async function TaskDetailPage({ params, searchParams }: TaskRoute
               </div>
             </div>
             <TaskStatement condition={task.condition} className="relative z-10 mt-5 text-base leading-8 text-slate-100 sm:text-lg" />
+            {task.imageUrl && (
+              <figure className="relative z-10 mt-6 overflow-hidden rounded-2xl border border-white/[.08] bg-slate-950/40 p-3 sm:p-5">
+                <img
+                  src={task.imageUrl}
+                  alt={`Иллюстрация к заданию ЕГЭ №${task.taskNumber}`}
+                  loading="lazy"
+                  decoding="async"
+                  referrerPolicy="no-referrer"
+                  className="mx-auto max-h-[38rem] w-auto max-w-full rounded-xl object-contain"
+                />
+                <figcaption className="mt-3 text-center text-xs text-slate-500">Иллюстрация к условию задания</figcaption>
+              </figure>
+            )}
           </SpotlightCard>
 
           <div className="mt-5">

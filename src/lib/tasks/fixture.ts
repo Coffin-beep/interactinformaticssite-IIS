@@ -31,6 +31,7 @@ export const fixtureTasks: Array<PublicTask & { answer: string | null; solutionD
     topics: task.topic ? [task.topic] : [],
     difficulty: task.difficulty,
     condition: task.condition,
+    imageUrl: null,
     answerFormat: answerFormat(task.answer, task.condition),
     isDemo: false,
     isOriginal: true,

@@ -4,9 +4,21 @@ import { fixtureTaskById, fixtureTasks, fixtureTopics } from "@/lib/tasks/fixtur
 import { toPrismaDifficulty, toUiDifficulty } from "@/lib/tasks/mapping";
 import type { Difficulty, HomeStats, PublicTask, TaskFilters, TaskPageResult } from "@/lib/tasks/types";
 
+function safeImageUrl(value: string | null): string | null {
+  if (!value) return null;
+  try {
+    const url = new URL(value);
+    if (url.protocol !== "https:" || url.username || url.password) return null;
+    return url.toString();
+  } catch {
+    return null;
+  }
+}
+
 function toPublicTask(task: {
   id: string;
   catalogNumber: number | null;
+  imageUrl: string | null;
   taskType: { number: number };
   difficulty: PrismaDifficulty;
   statement: string;
@@ -24,6 +36,7 @@ function toPublicTask(task: {
     topics,
     difficulty: toUiDifficulty(task.difficulty),
     condition: task.statement,
+    imageUrl: safeImageUrl(task.imageUrl),
     answerFormat: task.answerFormat,
     isDemo,
   };
@@ -74,6 +87,7 @@ export async function listTasks(filters: TaskFilters = {}): Promise<TaskPageResu
         select: {
           id: true,
           catalogNumber: true,
+          imageUrl: true,
           statement: true,
           difficulty: true,
           answerFormat: true,
@@ -145,6 +159,7 @@ export async function getPublicTaskById(id: string): Promise<TaskDetail | null> 
       select: {
         id: true,
         catalogNumber: true,
+        imageUrl: true,
         statement: true,
         difficulty: true,
         answerFormat: true,
