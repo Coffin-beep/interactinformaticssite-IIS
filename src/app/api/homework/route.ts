@@ -39,7 +39,7 @@ export async function POST(request: NextRequest) {
     if (!parsed.success) {
       return NextResponse.json({ error: parsed.error.issues[0]?.message ?? "Проверьте данные домашнего задания." }, { status: 400 });
     }
-    if (parsed.data.deadline.getTime() <= Date.now()) {
+    if (parsed.data.deadline && parsed.data.deadline.getTime() <= Date.now()) {
       return NextResponse.json({ error: "Дедлайн должен быть в будущем." }, { status: 400 });
     }
 
