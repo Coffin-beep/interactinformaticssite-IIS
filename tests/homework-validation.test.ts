@@ -19,12 +19,33 @@ test("accepts a titled homework with a future deadline and at least one task", (
   if (parsed.success) {
     assert.equal(parsed.data.title, "Графы и таблицы");
     assert.deepEqual(parsed.data.studentIds, []);
+    assert.equal(parsed.data.assignToAllStudents, true);
+    assert.equal(parsed.data.taskMode, "custom");
   }
 });
 
-test("rejects an empty title and an empty task list", () => {
+test("rejects an empty title and an empty custom task list", () => {
   assert.equal(createHomeworkSchema.safeParse(validHomework({ title: "   " })).success, false);
   assert.equal(createHomeworkSchema.safeParse(validHomework({ taskIds: [] })).success, false);
+});
+
+test("accepts an automatically generated full exam without task IDs or an explicit deadline", () => {
+  const parsed = createHomeworkSchema.safeParse({
+    title: "Полный вариант ЕГЭ",
+    taskMode: "full_exam",
+  });
+  assert.equal(parsed.success, true);
+  if (parsed.success) {
+    assert.deepEqual(parsed.data.taskIds, []);
+    assert.equal(parsed.data.deadline, undefined);
+    assert.equal(parsed.data.assignToAllStudents, true);
+  }
+});
+
+test("requires the matching payload for full-exam and all-student assignment modes", () => {
+  assert.equal(createHomeworkSchema.safeParse(validHomework({ taskMode: "full_exam", taskIds: ["task-a"] })).success, false);
+  assert.equal(createHomeworkSchema.safeParse(validHomework({ assignToAllStudents: true, studentIds: ["student-a"] })).success, false);
+  assert.equal(createHomeworkSchema.safeParse(validHomework({ assignToAllStudents: false, studentIds: ["student-a"] })).success, true);
 });
 
 test("rejects expired or invalid deadlines", () => {

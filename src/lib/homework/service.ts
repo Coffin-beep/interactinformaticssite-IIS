@@ -8,6 +8,8 @@ import {
   type Prisma,
 } from "@prisma/client";
 import { prisma } from "@/lib/db";
+import { defaultHomeworkDeadline } from "@/lib/homework/defaults";
+import { EGE_TASK_NUMBERS, MissingEgeTaskNumbersError, selectFullEgeVariant } from "@/lib/homework/variant";
 import { toUiDifficulty } from "@/lib/tasks/mapping";
 import type { CreateHomeworkInput } from "@/lib/homework/validation";
 
@@ -29,50 +31,82 @@ function homeworkError(code: HomeworkServiceError["code"], message: string): nev
 }
 
 export async function createHomework(input: CreateHomeworkInput, creatorId: string) {
-  if (input.deadline.getTime() <= Date.now()) {
+  const deadline = input.deadline ?? defaultHomeworkDeadline();
+  if (deadline.getTime() <= Date.now()) {
     homeworkError("DEADLINE_PASSED", "Дедлайн должен быть в будущем.");
   }
 
   return prisma.$transaction(async (tx) => {
-    const [tasks, students] = await Promise.all([
-      tx.task.findMany({
-        where: { id: { in: input.taskIds }, status: TaskPublicationStatus.PUBLISHED },
-        select: { id: true },
-      }),
-      input.studentIds.length
-        ? tx.user.findMany({ where: { id: { in: input.studentIds }, role: UserRole.STUDENT }, select: { id: true } })
-        : Promise.resolve([]),
-    ]);
+    const taskRowsPromise = input.taskMode === "full_exam"
+      ? tx.task.findMany({
+          where: {
+            status: TaskPublicationStatus.PUBLISHED,
+            taskType: { number: { in: EGE_TASK_NUMBERS } },
+          },
+          select: { id: true, taskType: { select: { number: true } } },
+          orderBy: [
+            { taskType: { number: "asc" } },
+            { catalogNumber: "asc" },
+            { id: "asc" },
+          ],
+        })
+      : tx.task.findMany({
+          where: { id: { in: input.taskIds }, status: TaskPublicationStatus.PUBLISHED },
+          select: { id: true, taskType: { select: { number: true } } },
+        });
 
-    if (tasks.length !== input.taskIds.length) {
-      homeworkError("INVALID_TASKS", "Одно или несколько заданий не найдены или недоступны для назначения.");
+    const studentsPromise = input.assignToAllStudents
+      ? tx.user.findMany({ where: { role: UserRole.STUDENT }, select: { id: true } })
+      : input.studentIds.length
+        ? tx.user.findMany({ where: { id: { in: input.studentIds }, role: UserRole.STUDENT }, select: { id: true } })
+        : Promise.resolve([]);
+
+    const [taskRows, students] = await Promise.all([taskRowsPromise, studentsPromise]);
+    let taskIds: string[];
+    if (input.taskMode === "full_exam") {
+      try {
+        taskIds = selectFullEgeVariant(taskRows.map((task) => ({ id: task.id, taskNumber: task.taskType.number })));
+      } catch (error) {
+        if (error instanceof MissingEgeTaskNumbersError) homeworkError("INVALID_TASKS", error.message);
+        throw error;
+      }
+    } else {
+      if (taskRows.length !== input.taskIds.length) {
+        homeworkError("INVALID_TASKS", "Одно или несколько заданий не найдены или недоступны для назначения.");
+      }
+      taskIds = input.taskIds;
     }
-    if (students.length !== input.studentIds.length) {
+
+    if (!input.assignToAllStudents && students.length !== input.studentIds.length) {
       homeworkError("INVALID_STUDENTS", "Выберите существующих пользователей с ролью ученика.");
+    }
+    if (input.assignToAllStudents && students.length === 0) {
+      homeworkError("INVALID_STUDENTS", "Пока нет зарегистрированных учеников для автоматического назначения.");
     }
 
     const now = new Date();
-    if (input.deadline.getTime() <= now.getTime()) {
+    if (deadline.getTime() <= now.getTime()) {
       homeworkError("DEADLINE_PASSED", "Дедлайн должен быть в будущем.");
     }
+    const studentIds = students.map(({ id }) => id);
     const homework = await tx.homework.create({
       data: {
         title: input.title,
         description: input.description?.trim() || null,
-        deadline: input.deadline,
+        deadline,
         createdBy: creatorId,
-        status: input.studentIds.length ? HomeworkStatus.ASSIGNED : HomeworkStatus.DRAFT,
+        status: studentIds.length ? HomeworkStatus.ASSIGNED : HomeworkStatus.DRAFT,
       },
       select: { id: true, title: true, deadline: true, status: true },
     });
 
     await tx.homeworkTask.createMany({
-      data: input.taskIds.map((taskId, position) => ({ homeworkId: homework.id, taskId, position })),
+      data: taskIds.map((taskId, position) => ({ homeworkId: homework.id, taskId, position })),
     });
 
-    if (input.studentIds.length) {
+    if (studentIds.length) {
       await tx.homeworkAssignment.createMany({
-        data: input.studentIds.map((userId) => ({
+        data: studentIds.map((userId) => ({
           homeworkId: homework.id,
           userId,
           status: HomeworkAssignmentStatus.ASSIGNED,
@@ -80,11 +114,11 @@ export async function createHomework(input: CreateHomeworkInput, creatorId: stri
         })),
       });
       const assignments = await tx.homeworkAssignment.findMany({
-        where: { homeworkId: homework.id, userId: { in: input.studentIds } },
+        where: { homeworkId: homework.id, userId: { in: studentIds } },
         select: { id: true },
       });
       await tx.homeworkTaskProgress.createMany({
-        data: assignments.flatMap(({ id: assignmentId }) => input.taskIds.map((taskId) => ({
+        data: assignments.flatMap(({ id: assignmentId }) => taskIds.map((taskId) => ({
           assignmentId,
           taskId,
           status: ProgressStatus.NOT_STARTED,
@@ -92,7 +126,7 @@ export async function createHomework(input: CreateHomeworkInput, creatorId: stri
       });
     }
 
-    return { ...homework, taskCount: input.taskIds.length, assignmentCount: input.studentIds.length };
+    return { ...homework, taskCount: taskIds.length, assignmentCount: studentIds.length };
   });
 }
 
